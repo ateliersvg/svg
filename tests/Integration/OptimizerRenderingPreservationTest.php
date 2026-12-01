@@ -79,6 +79,21 @@ final class OptimizerRenderingPreservationTest extends TestCase
         $this->assertTrue($this->isHidden($strokedRed[0]));
     }
 
+    #[DataProvider('presets')]
+    public function testDeclaresEveryPrefixLeftInTheOutput(string $preset): void
+    {
+        $output = Svg::fromString(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:foo="urn:foo" viewBox="0 0 10 10"><rect foo:bar="1" width="10" height="10"/></svg>'
+        )->optimizeWith(OptimizerPresets::get($preset))->toString();
+
+        preg_match_all('/\s([a-zA-Z][\w.-]*):[\w.-]+="/', $output, $prefixes);
+        foreach (array_unique($prefixes[1]) as $prefix) {
+            if ('xmlns' !== $prefix && 'xml' !== $prefix) {
+                $this->assertStringContainsString('xmlns:'.$prefix.'=', $output);
+            }
+        }
+    }
+
     /** @return iterable<string, array{string}> */
     public static function presets(): iterable
     {

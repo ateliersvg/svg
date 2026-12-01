@@ -27,6 +27,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `clone()` and `cloneDeep()` adding constructor defaults the original no longer carried: `version` and `xmlns` on `<svg>`, `type` on `<style>` and `<script>`
 - `CollapseGroupsPass` dropping group attributes the child also carries, such as a `style` holding `display:none`, a non-inherited `opacity` or a referenced `id`
 - `RemoveEmptyGroupsPass` unwrapping a group with `opacity` or `vector-effect`, losing the group opacity over children with their own and applying `vector-effect` to children
+- Prefixed attributes such as `inkscape:label` or `foo:bar` written without their `xmlns:` declaration; the loader now keeps the declaration of each prefix an attribute uses on the root element
 
 ## 1.1.0 - 2026-09-19
 
