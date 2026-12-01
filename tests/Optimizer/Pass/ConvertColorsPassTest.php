@@ -88,6 +88,25 @@ final class ConvertColorsPassTest extends TestCase
         $this->assertSame('red', $path->getAttribute('fill'));
     }
 
+    public function testKeepRgbWhenRgbConversionIsOff(): void
+    {
+        $pass = new ConvertColorsPass(convertRgb: false);
+        $svg = new SvgElement();
+        $path = new PathElement();
+        $path->setAttribute('fill', 'rgb(255, 0, 0)');
+        $path->setAttribute('stroke', 'rgba(0, 0, 255, 0.5)');
+        $path->setAttribute('style', 'color: rgb(0, 128, 0)');
+        $path->setAttribute('stop-color', '#ff0000');
+        $svg->appendChild($path);
+
+        $pass->optimize(new Document($svg));
+
+        $this->assertSame('rgb(255, 0, 0)', $path->getAttribute('fill'));
+        $this->assertSame('rgba(0, 0, 255, 0.5)', $path->getAttribute('stroke'));
+        $this->assertSame('color: rgb(0, 128, 0)', $path->getAttribute('style'));
+        $this->assertSame('red', $path->getAttribute('stop-color'));
+    }
+
     public function testConvertOpaqueRgbaToHex(): void
     {
         $pass = new ConvertColorsPass();

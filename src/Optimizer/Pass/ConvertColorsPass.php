@@ -147,9 +147,8 @@ final class ConvertColorsPass extends AbstractOptimizerPass
     public function __construct(
         private readonly bool $convertToShortHex = true,
         private readonly bool $convertToNames = true,
-        bool $convertRgb = true,
+        private readonly bool $convertRgb = true,
     ) {
-        unset($convertRgb); // Suppress unused parameter error
     }
 
     public function getName(): string
@@ -200,6 +199,10 @@ final class ConvertColorsPass extends AbstractOptimizerPass
 
         // Don't optimize url() references
         if (str_starts_with($value, 'url(')) {
+            return $value;
+        }
+
+        if (!$this->convertRgb && 1 === preg_match('/^rgba?\(/i', $value)) {
             return $value;
         }
 

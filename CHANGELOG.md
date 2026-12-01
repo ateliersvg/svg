@@ -10,6 +10,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Default-attribute cleanup removing significant integer zeroes, including treating `stroke-width="10"` as the default width of `1`
 - Attribute hoisting moving per-element opacity onto a group and changing overlapping transparency
 - Transform conversion losing stroke scaling; retain transforms when rendering context cannot be preserved by coordinate changes alone
+- `ConvertColorsPass` ignoring `convertRgb: false` and converting `rgb()` and `rgba()` colors anyway
 
 ## 1.1.0 - 2026-09-19
 
