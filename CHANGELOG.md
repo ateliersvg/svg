@@ -25,6 +25,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Empty `<defs/>` left in optimized output once its definitions or its unused id were removed
 - `RemoveEmptyGroupsPass` unwrapping a group whose attributes take more bytes once copied onto every child
 - `clone()` and `cloneDeep()` adding constructor defaults the original no longer carried: `version` and `xmlns` on `<svg>`, `type` on `<style>` and `<script>`
+- `CollapseGroupsPass` dropping group attributes the child also carries, such as a `style` holding `display:none`, a non-inherited `opacity` or a referenced `id`
 
 ## 1.1.0 - 2026-09-19
 

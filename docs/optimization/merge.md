@@ -52,6 +52,8 @@ new MergeStylesPass(
 
 Removes empty `<g>` elements and collapses groups that contain only one child. When collapsing, group attributes are merged into the child element. The child keeps the group's position among siblings, preserving painting order.
 
+A group stays when its attributes cannot move onto the child without changing the drawing: a `style`, a `class` when the document has a stylesheet, a non-inherited attribute such as `opacity` that the child also sets, `display="none"` over a child with its own `display`, an `id` referenced elsewhere that the child would replace, or a `clip-path`, `mask` or `filter` over a child with its own `transform`. An inherited property such as `fill` set on both is fine: the child's value already wins.
+
 ```php
 new CollapseGroupsPass();
 ```

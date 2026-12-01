@@ -8,8 +8,10 @@ use Atelier\Svg\Document;
 use Atelier\Svg\Element\PathElement;
 use Atelier\Svg\Element\Structural\GroupElement;
 use Atelier\Svg\Element\SvgElement;
+use Atelier\Svg\Loader\DomLoader;
 use Atelier\Svg\Optimizer\Pass\CollapseGroupsPass;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CollapseGroupsPass::class)]
@@ -274,5 +276,50 @@ final class CollapseGroupsPassTest extends TestCase
         // Both groups should be collapsed, leaving just the path
         $this->assertCount(1, $svg->getChildren());
         $this->assertSame($path, $svg->getChildren()[0]);
+    }
+
+    /**
+     * A group whose attributes cannot move onto its only child stays.
+     */
+    #[DataProvider('groupsThatMustStay')]
+    public function testKeepGroupWhoseAttributesCannotMoveToTheChild(string $markup): void
+    {
+        $document = (new DomLoader())->loadFromString('<svg xmlns="http://www.w3.org/2000/svg">'.$markup.'</svg>');
+        $root = $document->getRootElement();
+        $this->assertNotNull($root);
+
+        (new CollapseGroupsPass())->optimize($document);
+
+        $this->assertContains('g', array_map(static fn ($child): string => $child->getTagName(), $root->getChildren()));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function groupsThatMustStay(): iterable
+    {
+        yield 'style on both' => ['<g style="display:none"><circle r="5" style="fill:none;stroke:red"/></g>'];
+        yield 'group style overriding a child attribute' => ['<g style="fill:red"><rect width="5" height="5" fill="blue"/></g>'];
+        yield 'opacity on both' => ['<g opacity="0.5"><rect width="5" height="5" opacity="0.5"/></g>'];
+        yield 'referenced id on both' => ['<g id="layer"><rect id="box" width="5" height="5"/></g><use href="#layer"/>'];
+        yield 'clip-path over a transformed child' => ['<g clip-path="url(#c)"><rect width="5" height="5" transform="scale(2)"/></g>'];
+        yield 'class on both with a stylesheet' => ['<style>.hidden{display:none}</style><g class="hidden"><rect class="box" width="5" height="5"/></g>'];
+        yield 'display none over a displayed child' => ['<g display="none"><rect width="5" height="5" display="inline"/></g>'];
+        yield 'child inheriting explicitly' => ['<g fill="red"><rect width="5" height="5" fill="inherit"/></g>'];
+    }
+
+    public function testCollapseGroupWhenTheChildOverridesAnInheritedProperty(): void
+    {
+        $document = (new DomLoader())->loadFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><g id="layer" class="a" display="inline" fill="red" stroke="blue"><rect id="box" class="b" display="inline" width="5" height="5" fill="blue"/></g></svg>'
+        );
+        $root = $document->getRootElement();
+        $this->assertNotNull($root);
+
+        (new CollapseGroupsPass())->optimize($document);
+
+        $child = $root->getChildren()[0];
+        $this->assertSame('rect', $child->getTagName());
+        $this->assertSame('box', $child->getAttribute('id'));
+        $this->assertSame('blue', $child->getAttribute('fill'));
+        $this->assertSame('blue', $child->getAttribute('stroke'));
     }
 }
