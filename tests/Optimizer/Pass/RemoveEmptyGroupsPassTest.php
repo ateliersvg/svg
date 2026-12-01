@@ -8,8 +8,10 @@ use Atelier\Svg\Document;
 use Atelier\Svg\Element\PathElement;
 use Atelier\Svg\Element\Structural\GroupElement;
 use Atelier\Svg\Element\SvgElement;
+use Atelier\Svg\Loader\DomLoader;
 use Atelier\Svg\Optimizer\Pass\RemoveEmptyGroupsPass;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(RemoveEmptyGroupsPass::class)]
@@ -221,5 +223,25 @@ final class RemoveEmptyGroupsPassTest extends TestCase
         // Group without attributes should NOT be unwrapped
         $this->assertCount(1, $svg->getChildren());
         $this->assertSame($group, $svg->getChildren()[0]);
+    }
+
+    #[DataProvider('groupsThatMustStay')]
+    public function testKeepGroupWhoseAttributesWouldBeLost(string $markup): void
+    {
+        $document = (new DomLoader())->loadFromString('<svg xmlns="http://www.w3.org/2000/svg">'.$markup.'</svg>');
+        $root = $document->getRootElement();
+        $this->assertNotNull($root);
+
+        (new RemoveEmptyGroupsPass())->optimize($document);
+
+        $this->assertSame('g', $root->getChildren()[0]->getTagName());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function groupsThatMustStay(): iterable
+    {
+        yield 'opacity over children with their own' => ['<g opacity="0.5"><rect opacity="0.5" width="10" height="10"/><rect opacity="0.5" x="5" width="10" height="10"/></g>'];
+        yield 'vector-effect' => ['<g vector-effect="non-scaling-stroke"><rect vector-effect="none" width="10" height="10"/><rect vector-effect="none" x="5" width="10" height="10"/></g>'];
+        yield 'child inheriting explicitly' => ['<g fill="red"><rect fill="inherit" width="10" height="10"/><rect fill="blue" x="5" width="10" height="10"/></g>'];
     }
 }

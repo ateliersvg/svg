@@ -26,6 +26,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `RemoveEmptyGroupsPass` unwrapping a group whose attributes take more bytes once copied onto every child
 - `clone()` and `cloneDeep()` adding constructor defaults the original no longer carried: `version` and `xmlns` on `<svg>`, `type` on `<style>` and `<script>`
 - `CollapseGroupsPass` dropping group attributes the child also carries, such as a `style` holding `display:none`, a non-inherited `opacity` or a referenced `id`
+- `RemoveEmptyGroupsPass` unwrapping a group with `opacity` or `vector-effect`, losing the group opacity over children with their own and applying `vector-effect` to children
 
 ## 1.1.0 - 2026-09-19
 
