@@ -13,6 +13,8 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Loader keeps `xlink:href` as loaded on `<use>` and `<textPath>` instead of also copying it into `href`; read it with `getAttribute('xlink:href')` or `getHref()`
 - Dumpers write `href` and `xlink:href` under the name the document holds, each once, with a single `xmlns:xlink` on the root
 - Preset optimization (`Svg::optimize*()`, `Document::optimize()`, `Optimizer::forDocument()`) keeps the input when the result is larger
+- `web` and `aggressive` presets run `ConvertShapeToPathPass` with `allowExpansion: false`, leaving a shape alone when its path would be longer
+- `ConvertShapeToPathPass` with `allowExpansion: false` measures the path data as `ConvertPathDataPass` writes it, not in its long form
 
 ### Fixed
 

@@ -82,11 +82,11 @@ Balanced optimization. Removes metadata and descriptions but keeps titles. Reada
 
 ### `web`: `OptimizerPresets::web()`
 
-Production delivery. Strips titles, descriptions, and dimensions. Converts shapes to paths, merges paths, minifies IDs. For `<img>`, inline SVG, and icon systems.
+Production delivery. Strips titles, descriptions, and dimensions. Converts shapes to paths when the path is no longer than the shape, merges paths, minifies IDs. For `<img>`, inline SVG, and icon systems.
 
 ### `aggressive`: `OptimizerPresets::aggressive()`
 
-Maximum reduction. Integer-only coordinates (precision 0), lossy simplification. For build pipelines where every byte counts.
+Maximum reduction. Integer-only coordinates (precision 0), lossy simplification. Like `web`, converts a shape to a path only when the path is no longer. For build pipelines where every byte counts.
 
 ```php
 use Atelier\Svg\Optimizer\Optimizer;

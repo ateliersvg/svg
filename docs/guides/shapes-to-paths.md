@@ -16,7 +16,7 @@ Converting is not always smaller. A `<circle cx="50" cy="50" r="40"/>` is 28 cha
 
 ## Via the optimizer
 
-`ConvertShapeToPathPass` handles all six shape types. Use it directly, or use any preset that includes it (`web`, `aggressive`).
+`ConvertShapeToPathPass` handles all six shape types. Use it directly, or use a preset that includes it (`web`, `aggressive`). The presets run it with `allowExpansion: false`, so they leave a shape alone when its path would be longer; use the pass directly to convert every shape.
 
 ```php
 <?php

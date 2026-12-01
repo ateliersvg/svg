@@ -14,6 +14,7 @@ use Atelier\Svg\Element\Shape\LineElement;
 use Atelier\Svg\Element\Shape\PolygonElement;
 use Atelier\Svg\Element\Shape\PolylineElement;
 use Atelier\Svg\Element\Shape\RectElement;
+use Atelier\Svg\Element\SvgElement;
 use Atelier\Svg\Optimizer\Util\NumberFormatter;
 
 /**
@@ -33,6 +34,11 @@ use Atelier\Svg\Optimizer\Util\NumberFormatter;
 final readonly class ConvertShapeToPathPass implements OptimizerPassInterface
 {
     /**
+     * Writes path data the way the presets do, to measure a conversion.
+     */
+    private ConvertPathDataPass $compactor;
+
+    /**
      * Creates a new ConvertShapeToPathPass.
      *
      * @param bool $convertRects     Convert <rect> elements to paths
@@ -42,7 +48,7 @@ final readonly class ConvertShapeToPathPass implements OptimizerPassInterface
      * @param bool $convertPolygons  Convert <polygon> elements to paths
      * @param bool $convertPolylines Convert <polyline> elements to paths
      * @param bool $floats2Ints      Kept for backward compatibility; NumberFormatter handles this automatically
-     * @param bool $allowExpansion   Allow conversions even when resulting path data is longer than the original shape-specific attributes
+     * @param bool $allowExpansion   Allow conversions even when resulting path data, written compactly, is longer than the original shape-specific attributes
      *
      * @phpstan-ignore constructor.unusedParameter (floats2Ints kept for backward compatibility)
      */
@@ -56,6 +62,7 @@ final readonly class ConvertShapeToPathPass implements OptimizerPassInterface
         bool $floats2Ints = true,
         private bool $allowExpansion = true,
     ) {
+        $this->compactor = new ConvertPathDataPass();
     }
 
     /**
@@ -453,9 +460,25 @@ final readonly class ConvertShapeToPathPass implements OptimizerPassInterface
 
         assert(0 !== $originalLength);
 
-        $pathLength = strlen('d="'.$pathData.'"');
+        $pathLength = strlen('d="'.$this->compactPathData($pathData).'"');
 
         return $pathLength <= $originalLength;
+    }
+
+    /**
+     * The path data as ConvertPathDataPass writes it: shortest of relative or
+     * absolute per segment, H/V shorthands, trimmed numbers.
+     */
+    private function compactPathData(string $pathData): string
+    {
+        $probe = new PathElement();
+        $probe->setPathData($pathData);
+        $svg = new SvgElement();
+        $svg->appendChild($probe);
+
+        $this->compactor->optimize(new Document($svg));
+
+        return $probe->getPathData() ?? $pathData;
     }
 
     /**
