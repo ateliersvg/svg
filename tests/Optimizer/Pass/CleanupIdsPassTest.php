@@ -8,6 +8,7 @@ use Atelier\Svg\Document;
 use Atelier\Svg\Element\PathElement;
 use Atelier\Svg\Element\Structural\GroupElement;
 use Atelier\Svg\Element\SvgElement;
+use Atelier\Svg\Loader\DomLoader;
 use Atelier\Svg\Optimizer\Pass\CleanupIdsPass;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -376,5 +377,47 @@ final class CleanupIdsPassTest extends TestCase
         // preserved-grad should not be minified
         $this->assertSame('preserved-grad', $gradient->getAttribute('id'));
         $this->assertSame('url(#preserved-grad)', $path->getAttribute('fill'));
+    }
+
+    public function testRemoveEmptyDefsOnceItsIdIsDropped(): void
+    {
+        $document = (new DomLoader())->loadFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><defs id="defs2"/><path d="M0 0h10"/></svg>'
+        );
+
+        (new CleanupIdsPass())->optimize($document);
+
+        $this->assertSame(['path'], $this->rootChildTags($document));
+    }
+
+    public function testKeepDefsWithChildrenWhenItsIdIsDropped(): void
+    {
+        $document = (new DomLoader())->loadFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><defs id="defs2"><linearGradient id="g"/></defs><path d="M0 0h10" fill="url(#g)"/></svg>'
+        );
+
+        (new CleanupIdsPass())->optimize($document);
+
+        $this->assertSame(['defs', 'path'], $this->rootChildTags($document));
+    }
+
+    public function testKeepEmptyDefsWhoseIdIsReferenced(): void
+    {
+        $document = (new DomLoader())->loadFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><defs id="defs2"/><use href="#defs2"/></svg>'
+        );
+
+        (new CleanupIdsPass())->optimize($document);
+
+        $this->assertSame(['defs', 'use'], $this->rootChildTags($document));
+    }
+
+    /** @return list<string> */
+    private function rootChildTags(Document $document): array
+    {
+        $root = $document->getRootElement();
+        $this->assertNotNull($root);
+
+        return array_map(static fn ($child): string => $child->getTagName(), $root->getChildren());
     }
 }

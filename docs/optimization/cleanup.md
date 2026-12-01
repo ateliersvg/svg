@@ -41,6 +41,7 @@ No constructor options.
 ## CleanupIdsPass
 
 Removes IDs not referenced anywhere in the document. Optionally minifies remaining IDs to short names (`a`, `b`, ..., `aa`, `ab`, ...) and adds a prefix.
+An empty `<defs>` whose ID it removes goes with it.
 
 ```php
 new CleanupIdsPass(

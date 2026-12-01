@@ -10,6 +10,7 @@ use Atelier\Svg\Element\AbstractElement;
 use Atelier\Svg\Element\PathElement;
 use Atelier\Svg\Element\Structural\GroupElement;
 use Atelier\Svg\Element\SvgElement;
+use Atelier\Svg\Loader\DomLoader;
 use Atelier\Svg\Optimizer\Pass\RemoveUnusedDefsPass;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -428,5 +429,47 @@ final class RemoveUnusedDefsPassTest extends TestCase
 
         // Verify ID is unregistered after removal
         $this->assertNull($document->getElementById('unused-grad'));
+    }
+
+    public function testRemoveDefsLeftEmpty(): void
+    {
+        $document = (new DomLoader())->loadFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="fade"/><filter id="blur"/></defs><circle r="5"/></svg>'
+        );
+
+        (new RemoveUnusedDefsPass())->optimize($document);
+
+        $this->assertSame(['circle'], $this->rootChildTags($document));
+    }
+
+    public function testKeepEmptiedDefsCarryingAnId(): void
+    {
+        $document = (new DomLoader())->loadFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><defs id="defs"><linearGradient id="fade"/></defs><circle r="5"/></svg>'
+        );
+
+        (new RemoveUnusedDefsPass())->optimize($document);
+
+        $this->assertSame(['defs', 'circle'], $this->rootChildTags($document));
+    }
+
+    public function testKeepDefsAlreadyEmpty(): void
+    {
+        $document = (new DomLoader())->loadFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><defs/><circle r="5"/></svg>'
+        );
+
+        (new RemoveUnusedDefsPass())->optimize($document);
+
+        $this->assertSame(['defs', 'circle'], $this->rootChildTags($document));
+    }
+
+    /** @return list<string> */
+    private function rootChildTags(Document $document): array
+    {
+        $root = $document->getRootElement();
+        $this->assertNotNull($root);
+
+        return array_map(static fn ($child): string => $child->getTagName(), $root->getChildren());
     }
 }

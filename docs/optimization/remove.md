@@ -72,6 +72,7 @@ No constructor options.
 ## RemoveUnusedDefsPass
 
 Scans the document for ID references (`href`, `url(#...)`, etc.) and removes any element inside `<defs>` whose ID is never referenced.
+A `<defs>` left empty is removed as well, unless it carries an `id`, a `class` or an event handler.
 
 ```php
 new RemoveUnusedDefsPass();
