@@ -16,9 +16,13 @@ use Atelier\Svg\Element\ElementInterface;
  * - Minify IDs to shorter names (a, b, c, aa, ab, etc.)
  * - Preserve specific IDs based on patterns
  * - Add a prefix to all IDs
+ *
+ * Removing the id of an empty <defs> removes the <defs> too.
  */
 final readonly class CleanupIdsPass implements OptimizerPassInterface
 {
+    use PreservingAttributesTrait;
+
     private const array REFERENCE_ATTRIBUTES = [
         'href',
         'xlink:href',
@@ -181,6 +185,17 @@ final readonly class CleanupIdsPass implements OptimizerPassInterface
             $id = $element->getAttribute('id');
             if (null !== $id && !in_array($id, $references, true) && !$this->shouldPreserveId($id)) {
                 $element->removeAttribute('id');
+
+                // An empty <defs> survives the empty-element passes only through
+                // its id. Once the id goes, nothing is left to keep it.
+                if ($this->isRemovableEmptyDefs($element)) {
+                    $parent = $element->getParent();
+                    if ($parent instanceof ContainerElementInterface) {
+                        $parent->removeChild($element);
+                    }
+
+                    return;
+                }
             }
         }
 
@@ -189,6 +204,14 @@ final readonly class CleanupIdsPass implements OptimizerPassInterface
                 $this->removeUnusedIds($child, $ids, $references);
             }
         }
+    }
+
+    private function isRemovableEmptyDefs(ElementInterface $element): bool
+    {
+        return 'defs' === $element->getTagName()
+            && $element instanceof ContainerElementInterface
+            && !$element->hasChildren()
+            && !$this->hasPreservingAttributes($element, $this->getDefaultPreservingAttributes());
     }
 
     /**

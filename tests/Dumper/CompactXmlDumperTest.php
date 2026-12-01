@@ -11,7 +11,9 @@ use Atelier\Svg\Element\PathElement;
 use Atelier\Svg\Element\Shape\CircleElement;
 use Atelier\Svg\Element\Shape\RectElement;
 use Atelier\Svg\Element\Structural\GroupElement;
+use Atelier\Svg\Element\Structural\UseElement;
 use Atelier\Svg\Element\SvgElement;
+use Atelier\Svg\Loader\DomLoader;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -195,5 +197,78 @@ final class CompactXmlDumperTest extends TestCase
         $result = $this->dumper->includeXmlDeclaration(true);
 
         $this->assertSame($this->dumper, $result);
+    }
+
+    public function testWriteHrefAsHref(): void
+    {
+        $output = $this->dumpString(
+            '<svg xmlns="http://www.w3.org/2000/svg"><defs><circle id="a" r="5"/></defs><use href="#a"/><use href="#a" x="10"/></svg>'
+        );
+
+        $this->assertSame(
+            '<svg xmlns="http://www.w3.org/2000/svg" version="1.1"><defs><circle id="a" r="5"/></defs><use href="#a"/><use href="#a" x="10"/></svg>',
+            $output,
+        );
+    }
+
+    public function testWriteXlinkHrefAsXlinkHrefWithOneDeclaration(): void
+    {
+        $output = $this->dumpString(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+            .'<defs><circle id="a" r="5"/></defs><use xlink:href="#a"/><use xlink:href="#a" x="10"/></svg>'
+        );
+
+        $this->assertSame(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1">'
+            .'<defs><circle id="a" r="5"/></defs><use xlink:href="#a"/><use xlink:href="#a" x="10"/></svg>',
+            $output,
+        );
+    }
+
+    public function testDeclareXlinkNamespaceForEveryXlinkAttribute(): void
+    {
+        $output = $this->dumpString(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+            .'<image xlink:href="photo.png" width="5" height="5"/><a xlink:href="https://example.com" xlink:title="Home"><rect width="1" height="1"/></a></svg>'
+        );
+
+        $this->assertSame(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1">'
+            .'<image xlink:href="photo.png" width="5" height="5"/><a xlink:href="https://example.com" xlink:title="Home"><rect width="1" height="1"/></a></svg>',
+            $output,
+        );
+        $this->assertTrue((new \DOMDocument())->loadXML($output));
+    }
+
+    public function testDeclareXlinkNamespaceOnBuiltDocument(): void
+    {
+        $svg = new SvgElement();
+        $use = new UseElement();
+        $use->setAttribute('xlink:href', '#a');
+        $svg->appendChild($use);
+
+        $output = $this->dumper->includeXmlDeclaration(false)->dump(new Document($svg));
+
+        $this->assertSame(1, substr_count($output, 'xmlns:xlink='));
+        $this->assertStringContainsString('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"', $output);
+        $this->assertStringContainsString('<use xlink:href="#a"/>', $output);
+    }
+
+    public function testDeclareXlinkNamespaceOnceWhenTheDocumentStoresIt(): void
+    {
+        $svg = new SvgElement();
+        $svg->setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+        $use = new UseElement();
+        $use->setAttribute('xlink:href', '#a');
+        $svg->appendChild($use);
+
+        $output = $this->dumper->includeXmlDeclaration(false)->dump(new Document($svg));
+
+        $this->assertSame(1, substr_count($output, 'xmlns:xlink='));
+    }
+
+    private function dumpString(string $svg): string
+    {
+        return rtrim($this->dumper->includeXmlDeclaration(false)->dump((new DomLoader())->loadFromString($svg)));
     }
 }

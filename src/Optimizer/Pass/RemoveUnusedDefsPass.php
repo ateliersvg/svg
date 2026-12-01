@@ -17,9 +17,14 @@ use Atelier\Svg\Element\ElementInterface;
  * - href/xlink:href attributes (for <use>, <image>, etc.)
  * - url(#id) in attributes (for fill, stroke, clip-path, mask, filter, etc.)
  * - url(#id) in style attributes and <style> elements
+ *
+ * A <defs> left without children is removed too, unless an attribute such as
+ * an id or a class could still single it out.
  */
 final class RemoveUnusedDefsPass implements OptimizerPassInterface
 {
+    use PreservingAttributesTrait;
+
     /** @var array<string, bool> IDs that are referenced in the document */
     private array $referencedIds = [];
 
@@ -121,6 +126,16 @@ final class RemoveUnusedDefsPass implements OptimizerPassInterface
                         $document->unregisterElementId($id);
                     }
                 }
+            }
+
+            // The empty-element passes ran before this one, so a <defs> this
+            // pass empties would otherwise reach the output as <defs/>.
+            $parent = $element->getParent();
+            if ([] !== $children && !$element->hasChildren() && $parent instanceof ContainerElementInterface
+                && !$this->hasPreservingAttributes($element, $this->getDefaultPreservingAttributes())) {
+                $parent->removeChild($element);
+
+                return;
             }
         }
 

@@ -256,6 +256,14 @@ abstract class AbstractElement implements ElementInterface
         $class = static::class;
         $clone = new $class();
 
+        // A constructor may set defaults, such as the type of a <style>, that
+        // this element no longer carries
+        foreach (array_keys($clone->getAttributes()) as $name) {
+            if (!$this->hasAttribute($name)) {
+                $clone->removeAttribute($name);
+            }
+        }
+
         // Copy all attributes
         foreach ($this->getAttributes() as $name => $value) {
             $clone->setAttribute($name, $value);

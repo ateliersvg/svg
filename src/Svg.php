@@ -654,6 +654,7 @@ final class Svg implements \Stringable
 
     /**
      * Optimizes the SVG with default settings.
+     * Keeps the input when the result would be larger.
      *
      * @return self For chaining
      *
@@ -664,7 +665,7 @@ final class Svg implements \Stringable
      */
     public function optimize(): self
     {
-        $optimizer = new Optimizer(OptimizerPresets::default());
+        $optimizer = new Optimizer(OptimizerPresets::default(), keepInputWhenLarger: true);
         $optimizer->optimize($this->document);
 
         return $this;
@@ -672,12 +673,13 @@ final class Svg implements \Stringable
 
     /**
      * Optimizes the SVG aggressively for maximum size reduction.
+     * Keeps the input when the result would be larger.
      *
      * @return self For chaining
      */
     public function optimizeAggressive(): self
     {
-        $optimizer = new Optimizer(OptimizerPresets::aggressive());
+        $optimizer = new Optimizer(OptimizerPresets::aggressive(), keepInputWhenLarger: true);
         $optimizer->optimize($this->document);
 
         return $this;
@@ -685,12 +687,13 @@ final class Svg implements \Stringable
 
     /**
      * Optimizes the SVG safely, preserving more metadata.
+     * Keeps the input when the result would be larger.
      *
      * @return self For chaining
      */
     public function optimizeSafe(): self
     {
-        $optimizer = new Optimizer(OptimizerPresets::safe());
+        $optimizer = new Optimizer(OptimizerPresets::safe(), keepInputWhenLarger: true);
         $optimizer->optimize($this->document);
 
         return $this;
@@ -701,12 +704,13 @@ final class Svg implements \Stringable
      *
      * Optimized for production web delivery (inline SVG, `<img>`, CSS backgrounds, icons).
      * Strips title, desc, dimensions. Converts shapes to paths and merges them.
+     * Keeps the input when the result would be larger.
      *
      * @return self For chaining
      */
     public function optimizeWeb(): self
     {
-        $optimizer = new Optimizer(OptimizerPresets::web());
+        $optimizer = new Optimizer(OptimizerPresets::web(), keepInputWhenLarger: true);
         $optimizer->optimize($this->document);
 
         return $this;

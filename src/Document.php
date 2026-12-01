@@ -986,6 +986,7 @@ final class Document implements \Stringable
 
     /**
      * Optimizes the document using a preset configuration.
+     * Keeps the input when the result would be larger.
      *
      * @param string               $preset  One of: default, aggressive, safe, web
      * @param array<string, mixed> $options Additional optimization options

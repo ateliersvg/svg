@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Atelier\Svg\Optimizer;
 
 use Atelier\Svg\Document;
+use Atelier\Svg\Element\ElementInterface;
+use Atelier\Svg\Element\SvgElement;
 use Atelier\Svg\Exception\InvalidArgumentException;
 use Atelier\Svg\Optimizer\Pass\OptimizerPassInterface;
+use Atelier\Svg\Visitor\CallbackVisitor;
+use Atelier\Svg\Visitor\Traverser;
 
 /**
  * Applies multiple optimization passes to SVG documents.
@@ -46,14 +50,16 @@ final class Optimizer implements OptimizerInterface
     /**
      * Creates a new Optimizer with the given optimization passes.
      *
-     * @param array<OptimizerPassInterface> $passes The optimization passes to apply
+     * @param array<OptimizerPassInterface> $passes              The optimization passes to apply
+     * @param bool                          $keepInputWhenLarger Restore the input when the passes leave the document larger
      */
-    public function __construct(private array $passes = [])
+    public function __construct(private array $passes = [], private readonly bool $keepInputWhenLarger = false)
     {
     }
 
     /**
      * Optimizes a document with the given preset and options.
+     * Keeps the input when the result would be larger.
      *
      * @param Document             $document The document to optimize
      * @param string               $preset   One of: default, aggressive, safe, web
@@ -69,7 +75,7 @@ final class Optimizer implements OptimizerInterface
         array $options = [],
     ): Document {
         $passes = OptimizerPresets::get($preset);
-        $optimizer = new self($passes);
+        $optimizer = new self($passes, keepInputWhenLarger: true);
 
         return $optimizer->optimize($document);
     }
@@ -284,6 +290,12 @@ final class Optimizer implements OptimizerInterface
      * document in place, so the original document is transformed. If you
      * need to preserve the original, clone it before optimizing.
      *
+     * With keepInputWhenLarger, when the passes leave the document larger
+     * than it was, measured with the compact dumper, the input elements are
+     * put back under the same root element, the XML declaration setting is
+     * restored and the id index is rebuilt. Preset optimization through the
+     * Svg facade, Document::optimize() and forDocument() turns this on.
+     *
      * The method returns the document for convenience, but note that it's
      * the same instance that was passed in (not a copy).
      *
@@ -293,10 +305,68 @@ final class Optimizer implements OptimizerInterface
      */
     public function optimize(Document $document): Document
     {
-        foreach ($this->passes as $pass) {
-            $pass->optimize($document);
+        $root = $document->getRootElement();
+
+        if (!$this->keepInputWhenLarger || null === $root) {
+            $this->runPasses($document);
+
+            return $document;
+        }
+
+        $input = $root->cloneDeep();
+        $omitXmlDeclaration = $document->getOmitXmlDeclaration();
+        $inputSize = \strlen($document->toString());
+
+        $this->runPasses($document);
+
+        if (\strlen($document->toString()) > $inputSize) {
+            $this->restore($document, $root, $input);
+            $document->setOmitXmlDeclaration($omitXmlDeclaration);
         }
 
         return $document;
+    }
+
+    private function runPasses(Document $document): void
+    {
+        foreach ($this->passes as $pass) {
+            $pass->optimize($document);
+        }
+    }
+
+    /**
+     * Puts the input content back into the root element the document started with.
+     */
+    private function restore(Document $document, SvgElement $root, SvgElement $input): void
+    {
+        // Drop index entries for the optimized tree and for the input, then index the restored tree.
+        $current = $document->getRootElement();
+        foreach ([$current, $input] as $tree) {
+            if (null === $tree) {
+                continue;
+            }
+            (new Traverser(new CallbackVisitor(static function (ElementInterface $element) use ($document): bool {
+                $id = $element->getAttribute('id');
+                if (null !== $id) {
+                    $document->unregisterElementId($id);
+                }
+
+                return true;
+            })))->traverse($tree);
+        }
+
+        foreach (array_keys($root->getAttributes()) as $name) {
+            $root->removeAttribute($name);
+        }
+        foreach ($input->getAttributes() as $name => $value) {
+            $root->setAttribute($name, $value);
+        }
+
+        $root->clearChildren();
+        foreach ($input->getChildren() as $child) {
+            $root->appendChild($child);
+        }
+
+        $document->setRootElement($root);
     }
 }

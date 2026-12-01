@@ -14,6 +14,10 @@ use Atelier\Svg\Element\Structural\GroupElement;
  * Useful when source SVGs include editor artefacts such as nested empty groups
  * that only bloat the markup. Groups with IDs, classes, or event handlers are
  * preserved since they might be referenced elsewhere.
+ *
+ * A group carrying presentation attributes is unwrapped only when copying them
+ * onto the children that lack them costs no more than the <g> it removes. A
+ * fill shared by a hundred children stays on the group.
  */
 final class RemoveEmptyGroupsPass implements OptimizerPassInterface
 {
@@ -147,7 +151,43 @@ final class RemoveEmptyGroupsPass implements OptimizerPassInterface
             }
         }
 
-        return true;
+        return $this->propagationCost($group) <= $this->wrapperCost($group);
+    }
+
+    /**
+     * Bytes the attributes of a group take once copied onto every child lacking them.
+     */
+    private function propagationCost(GroupElement $group): int
+    {
+        $cost = 0;
+        foreach ($group->getChildren() as $child) {
+            foreach ($group->getAttributes() as $name => $value) {
+                if (!$child->hasAttribute($name)) {
+                    $cost += $this->attributeLength($name, $value);
+                }
+            }
+        }
+
+        return $cost;
+    }
+
+    /**
+     * Bytes the <g ...></g> wrapper takes, which unwrapping saves.
+     */
+    private function wrapperCost(GroupElement $group): int
+    {
+        $cost = \strlen('<g></g>');
+        foreach ($group->getAttributes() as $name => $value) {
+            $cost += $this->attributeLength($name, $value);
+        }
+
+        return $cost;
+    }
+
+    private function attributeLength(string $name, string $value): int
+    {
+        // A space, the name, =, two quotes and the value
+        return \strlen($name) + \strlen($value) + 4;
     }
 
     private function propagateAttributes(GroupElement $group): void

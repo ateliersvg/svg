@@ -106,6 +106,8 @@ final class RemoveEmptyGroupsPassTest extends TestCase
         $path1 = new PathElement();
         $path2 = new PathElement();
 
+        $path2->setAttribute('fill', '#000');
+
         $group->appendChild($path1);
         $group->appendChild($path2);
         $svg->appendChild($group);
@@ -116,7 +118,26 @@ final class RemoveEmptyGroupsPassTest extends TestCase
 
         $this->assertCount(2, $svg->getChildren());
         $this->assertSame('#facc15', $path1->getAttribute('fill'));
-        $this->assertSame('#facc15', $path2->getAttribute('fill'));
+        $this->assertSame('#000', $path2->getAttribute('fill'));
+    }
+
+    public function testKeepGroupWhoseAttributesWouldBeCopiedOntoManyChildren(): void
+    {
+        $svg = new SvgElement();
+        $group = new GroupElement();
+        $group->setAttribute('fill', '#16161a');
+        for ($i = 0; $i < 3; ++$i) {
+            $group->appendChild(new PathElement());
+        }
+        $svg->appendChild($group);
+
+        (new RemoveEmptyGroupsPass())->optimize(new Document($svg));
+
+        $this->assertSame([$group], $svg->getChildren());
+        $this->assertSame('#16161a', $group->getAttribute('fill'));
+        foreach ($group->getChildren() as $child) {
+            $this->assertFalse($child->hasAttribute('fill'));
+        }
     }
 
     public function testOptimizeEmptyDocument(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Svg\Tests\Optimizer\Pass;
 
 use Atelier\Svg\Document;
+use Atelier\Svg\Element\AbstractElement;
 use Atelier\Svg\Element\PathElement;
 use Atelier\Svg\Element\Shape\CircleElement;
 use Atelier\Svg\Element\Shape\EllipseElement;
@@ -16,6 +17,7 @@ use Atelier\Svg\Element\Structural\GroupElement;
 use Atelier\Svg\Element\SvgElement;
 use Atelier\Svg\Optimizer\Pass\ConvertShapeToPathPass;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ConvertShapeToPathPass::class)]
@@ -271,7 +273,7 @@ final class ConvertShapeToPathPassTest extends TestCase
         $this->assertInstanceOf(PathElement::class, $children[0]);
 
         $path = $children[0];
-        $this->assertSame('M80 50 A30 30 0 1 0 20 50 A30 30 0 1 0 80 50 Z', $path->getPathData());
+        $this->assertSame('M80 50 A30 30 0 1 1 20 50 A30 30 0 1 1 80 50 Z', $path->getPathData());
     }
 
     public function testConvertCircleWithDefaultCenter(): void
@@ -288,7 +290,7 @@ final class ConvertShapeToPathPassTest extends TestCase
 
         $children = $svg->getChildren();
         $path = $children[0];
-        $this->assertSame('M10 0 A10 10 0 1 0 -10 0 A10 10 0 1 0 10 0 Z', $path->getPathData());
+        $this->assertSame('M10 0 A10 10 0 1 1 -10 0 A10 10 0 1 1 10 0 Z', $path->getPathData());
     }
 
     public function testSkipInvalidCircle(): void
@@ -324,7 +326,7 @@ final class ConvertShapeToPathPassTest extends TestCase
         $this->assertInstanceOf(PathElement::class, $children[0]);
 
         $path = $children[0];
-        $this->assertSame('M90 50 A40 20 0 1 0 10 50 A40 20 0 1 0 90 50 Z', $path->getPathData());
+        $this->assertSame('M90 50 A40 20 0 1 1 10 50 A40 20 0 1 1 90 50 Z', $path->getPathData());
     }
 
     public function testSkipInvalidEllipse(): void
@@ -845,7 +847,7 @@ final class ConvertShapeToPathPassTest extends TestCase
 
         $children = $svg->getChildren();
         $path = $children[0];
-        $this->assertSame('M20 0 A20 10 0 1 0 -20 0 A20 10 0 1 0 20 0 Z', $path->getPathData());
+        $this->assertSame('M20 0 A20 10 0 1 1 -20 0 A20 10 0 1 1 20 0 Z', $path->getPathData());
     }
 
     public function testMixedShapeTypesPreserveOrder(): void
@@ -940,7 +942,7 @@ final class ConvertShapeToPathPassTest extends TestCase
         $children = $svg->getChildren();
         // If path data is longer than original attributes, it should NOT be converted
         // The circle has cx="0" cy="0" r="5" → short attributes
-        // Path data "M5 0 A5 5 0 1 0 -5 0 A5 5 0 1 0 5 0 Z" → long
+        // Path data "M5 0 A5 5 0 1 1 -5 0 A5 5 0 1 1 5 0 Z" → long
         $this->assertInstanceOf(CircleElement::class, $children[0]);
     }
 
@@ -1169,5 +1171,34 @@ final class ConvertShapeToPathPassTest extends TestCase
 
         $children = $svg->getChildren();
         $this->assertInstanceOf(PolygonElement::class, $children[0]);
+    }
+
+    /**
+     * SVG draws a circle, an ellipse and a rounded rect clockwise. A dash
+     * pattern follows that direction, so every arc of the converted path
+     * must keep sweep-flag 1.
+     */
+    #[DataProvider('clockwiseShapes')]
+    public function testConvertedShapeKeepsClockwiseDirection(AbstractElement $shape): void
+    {
+        $svg = new SvgElement();
+        $svg->appendChild($shape);
+
+        (new ConvertShapeToPathPass())->optimize(new Document($svg));
+
+        $path = $svg->getChildren()[0];
+        $this->assertInstanceOf(PathElement::class, $path);
+
+        preg_match_all('/A\S+ \S+ \S+ ([01]) ([01]) /', (string) $path->getPathData(), $arcs);
+        $this->assertNotEmpty($arcs[2]);
+        $this->assertSame(array_fill(0, \count($arcs[2]), '1'), $arcs[2]);
+    }
+
+    /** @return iterable<string, array{AbstractElement}> */
+    public static function clockwiseShapes(): iterable
+    {
+        yield 'circle' => [(new CircleElement())->setCx(60)->setCy(60)->setRadius(52)];
+        yield 'ellipse' => [(new EllipseElement())->setCx(50)->setCy(50)->setRx(40)->setRy(20)];
+        yield 'rounded rect' => [(new RectElement())->setX(10)->setY(20)->setWidth(100)->setHeight(50)->setRx(5)->setRy(5)];
     }
 }

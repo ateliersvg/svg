@@ -9,6 +9,7 @@ use Atelier\Svg\Element\AbstractElement;
 use Atelier\Svg\Element\Shape\CircleElement;
 use Atelier\Svg\Element\Shape\RectElement;
 use Atelier\Svg\Element\Structural\GroupElement;
+use Atelier\Svg\Element\StyleElement;
 use Atelier\Svg\Element\SvgElement;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -367,5 +368,20 @@ final class ElementCloningTest extends TestCase
         $this->assertSame('#ff0000', $rect1->getAttribute('fill'));
         $this->assertSame('#00ff00', $rect2->getAttribute('fill'));
         $this->assertSame('#0000ff', $circle->getAttribute('fill'));
+    }
+
+    public function testCloneDoesNotAddConstructorDefaults(): void
+    {
+        $svg = new SvgElement();
+        $svg->removeAttribute('version');
+        $style = new StyleElement();
+        $style->removeAttribute('type');
+        $svg->appendChild($style);
+
+        $clone = $svg->cloneDeep();
+
+        $this->assertFalse($clone->hasAttribute('version'));
+        $this->assertSame('http://www.w3.org/2000/svg', $clone->getAttribute('xmlns'));
+        $this->assertSame([], $clone->getChildren()[0]->getAttributes());
     }
 }

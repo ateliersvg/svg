@@ -44,6 +44,12 @@ $optimizer->addPass(new RoundValuesPass(2));
 $optimizer->optimize($document);
 ```
 
+A pipeline runs as given, even when the result is larger than the input. Pass `keepInputWhenLarger: true` to put the input content back in that case; `optimize()` still returns the same document:
+
+```php
+$optimizer = new Optimizer($passes, keepInputWhenLarger: true);
+```
+
 The `Optimizer` also exposes static convenience methods for common operations:
 
 | Method | Description |
@@ -63,6 +69,8 @@ The `Optimizer` also exposes static convenience methods for common operations:
 ## Presets
 
 `Atelier\Svg\Optimizer\OptimizerPresets` provides four preconfigured pipelines, forming a clear gradient: `safe < default < web < aggressive`.
+
+The preset methods of the `Svg` facade (`optimize()`, `optimizeSafe()`, `optimizeWeb()`, `optimizeAggressive()`), `Document::optimize()` and `Optimizer::forDocument()` keep the input when the preset would make the document larger, measured with `CompactXmlDumper`. A preset passed to `new Optimizer()` or `optimizeWith()` runs as a plain pipeline.
 
 ### `safe`: `OptimizerPresets::safe()`
 
