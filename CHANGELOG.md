@@ -37,6 +37,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `PathAnalyzer` ignoring `Z`: the closing segment was not measured, the pen stayed on the last point, and `containsPoint()` joined every subpath into one contour, so a donut held no point
 - `Path::getArea()` applying the shoelace formula to the sampled vertices of every subpath joined into one polygon: a donut measured 5625 instead of 7500, and curves and arcs lost the area outside their sampled points
 - `Path::reverse()` keeping only moveto and lineto points: curves and arcs came back as straight lines, `H`, `V` and relative commands were dropped, and several subpaths were joined into one
+- `ShapeFactory::polyline()` and `polygonFromPoints()` reading the array keys instead of the order of the points: an array whose first key is not 0, such as the result of `array_filter()`, threw a `LogicException`
 
 ## 1.1.0 - 2026-09-19
 
