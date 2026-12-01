@@ -23,6 +23,8 @@ $analyzer = new PathAnalyzer($data);
 
 Calculates the total path length. Curves are measured by subdivision. An elliptical arc is converted to its center form (SVG 1.1 appendix F.6.5, with the radius correction of F.6.6) and measured along the ellipse one degree of sweep at a time, so a circle drawn with arcs measures its perimeter. The bounding box, the point at a length, the vertices and point containment read the same arc geometry.
 
+The smooth commands `S` and `T` reflect the previous control point, as SVG draws them: an `S` measures like the `C` it stands for, a `T` like its `Q`.
+
 ```php
 $length = $analyzer->getLength(); // float
 ```

@@ -7,6 +7,7 @@ namespace Atelier\Svg\Path;
 use Atelier\Svg\Geometry\BoundingBox;
 use Atelier\Svg\Geometry\Point;
 use Atelier\Svg\Path\Segment\ArcTo;
+use Atelier\Svg\Path\Segment\ClosePath;
 use Atelier\Svg\Path\Segment\CurveTo;
 use Atelier\Svg\Path\Segment\HorizontalLineTo;
 use Atelier\Svg\Path\Segment\LineTo;
@@ -39,8 +40,9 @@ final readonly class PathAnalyzer
     {
         $totalLength = 0;
         $currentPoint = new Point(0, 0);
+        $smoothControls = $this->getSmoothControlPoints();
 
-        foreach ($this->pathData->getSegments() as $segment) {
+        foreach ($this->pathData->getSegments() as $index => $segment) {
             if ($segment instanceof MoveTo) {
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof LineTo) {
@@ -65,23 +67,20 @@ final readonly class PathAnalyzer
                 );
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof SmoothCurveTo) {
-                // For smooth curves, approximate with a simpler curve
-                // Note: Full implementation would track previous control point for proper reflection
-                $approxLength = $this->getCubicBezierLength(
+                $totalLength += $this->getCubicBezierLength(
                     $currentPoint,
-                    $currentPoint,
+                    $smoothControls[$index],
                     $segment->getControlPoint2(),
                     $segment->getTargetPoint()
                 );
-                $totalLength += $approxLength;
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof SmoothQuadraticCurveTo) {
-                // For smooth quadratic, approximate as line
-                $point = $segment->getTargetPoint();
-                $dx = $point->x - $currentPoint->x;
-                $dy = $point->y - $currentPoint->y;
-                $totalLength += sqrt($dx * $dx + $dy * $dy);
-                $currentPoint = $point;
+                $totalLength += $this->getQuadraticBezierLength(
+                    $currentPoint,
+                    $smoothControls[$index],
+                    $segment->getTargetPoint()
+                );
+                $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof ArcTo) {
                 $totalLength += $this->getArcLength(
                     $currentPoint,
@@ -113,8 +112,9 @@ final readonly class PathAnalyzer
     {
         $accumulatedLength = 0;
         $currentPoint = new Point(0, 0);
+        $smoothControls = $this->getSmoothControlPoints();
 
-        foreach ($this->pathData->getSegments() as $segment) {
+        foreach ($this->pathData->getSegments() as $index => $segment) {
             if ($segment instanceof MoveTo) {
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof LineTo) {
@@ -136,21 +136,22 @@ final readonly class PathAnalyzer
 
                 $accumulatedLength += $segmentLength;
                 $currentPoint = $point;
-            } elseif ($segment instanceof CurveTo) {
+            } elseif ($segment instanceof CurveTo || $segment instanceof SmoothCurveTo) {
+                $controlPoint1 = $segment instanceof CurveTo ? $segment->getControlPoint1() : $smoothControls[$index];
                 $segmentLength = $this->getCubicBezierLength(
                     $currentPoint,
-                    $segment->getControlPoint1(),
+                    $controlPoint1,
                     $segment->getControlPoint2(),
                     $segment->getTargetPoint()
                 );
 
                 if ($accumulatedLength + $segmentLength >= $length) {
                     $remainingLength = $length - $accumulatedLength;
-                    $t = $remainingLength / $segmentLength;
+                    $t = $segmentLength > 0 ? $remainingLength / $segmentLength : 0;
 
                     return $this->getCubicBezierPoint(
                         $currentPoint,
-                        $segment->getControlPoint1(),
+                        $controlPoint1,
                         $segment->getControlPoint2(),
                         $segment->getTargetPoint(),
                         $t
@@ -159,20 +160,21 @@ final readonly class PathAnalyzer
 
                 $accumulatedLength += $segmentLength;
                 $currentPoint = $segment->getTargetPoint();
-            } elseif ($segment instanceof QuadraticCurveTo) {
+            } elseif ($segment instanceof QuadraticCurveTo || $segment instanceof SmoothQuadraticCurveTo) {
+                $controlPoint = $segment instanceof QuadraticCurveTo ? $segment->getControlPoint() : $smoothControls[$index];
                 $segmentLength = $this->getQuadraticBezierLength(
                     $currentPoint,
-                    $segment->getControlPoint(),
+                    $controlPoint,
                     $segment->getTargetPoint()
                 );
 
                 if ($accumulatedLength + $segmentLength >= $length) {
                     $remainingLength = $length - $accumulatedLength;
-                    $t = $remainingLength / $segmentLength;
+                    $t = $segmentLength > 0 ? $remainingLength / $segmentLength : 0;
 
                     return $this->getQuadraticBezierPoint(
                         $currentPoint,
-                        $segment->getControlPoint(),
+                        $controlPoint,
                         $segment->getTargetPoint(),
                         $t
                     );
@@ -268,15 +270,18 @@ final readonly class PathAnalyzer
     {
         $points = [];
         $currentPoint = new Point(0, 0);
+        $smoothControls = $this->getSmoothControlPoints();
 
-        foreach ($this->pathData->getSegments() as $segment) {
+        foreach ($this->pathData->getSegments() as $index => $segment) {
             if ($segment instanceof MoveTo || $segment instanceof LineTo) {
                 $point = $segment->getTargetPoint();
                 $points[] = $point;
                 $currentPoint = $point;
-            } elseif ($segment instanceof CurveTo) {
+            } elseif ($segment instanceof CurveTo || $segment instanceof SmoothCurveTo) {
+                $controlPoint1 = $segment instanceof CurveTo ? $segment->getControlPoint1() : $smoothControls[$index];
+
                 // Include control points and target point
-                $points[] = $segment->getControlPoint1();
+                $points[] = $controlPoint1;
                 $points[] = $segment->getControlPoint2();
                 $points[] = $segment->getTargetPoint();
 
@@ -284,7 +289,7 @@ final readonly class PathAnalyzer
                 for ($t = 0; $t <= 1; $t += 0.1) {
                     $points[] = $this->getCubicBezierPoint(
                         $currentPoint,
-                        $segment->getControlPoint1(),
+                        $controlPoint1,
                         $segment->getControlPoint2(),
                         $segment->getTargetPoint(),
                         $t
@@ -292,28 +297,23 @@ final readonly class PathAnalyzer
                 }
 
                 $currentPoint = $segment->getTargetPoint();
-            } elseif ($segment instanceof QuadraticCurveTo) {
+            } elseif ($segment instanceof QuadraticCurveTo || $segment instanceof SmoothQuadraticCurveTo) {
+                $controlPoint = $segment instanceof QuadraticCurveTo ? $segment->getControlPoint() : $smoothControls[$index];
+
                 // Include control point and target point
-                $points[] = $segment->getControlPoint();
+                $points[] = $controlPoint;
                 $points[] = $segment->getTargetPoint();
 
                 // Sample points along the curve
                 for ($t = 0; $t <= 1; $t += 0.1) {
                     $points[] = $this->getQuadraticBezierPoint(
                         $currentPoint,
-                        $segment->getControlPoint(),
+                        $controlPoint,
                         $segment->getTargetPoint(),
                         $t
                     );
                 }
 
-                $currentPoint = $segment->getTargetPoint();
-            } elseif ($segment instanceof SmoothCurveTo) {
-                $points[] = $segment->getControlPoint2();
-                $points[] = $segment->getTargetPoint();
-                $currentPoint = $segment->getTargetPoint();
-            } elseif ($segment instanceof SmoothQuadraticCurveTo) {
-                $points[] = $segment->getTargetPoint();
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof ArcTo) {
                 $points[] = $currentPoint;
@@ -381,29 +381,34 @@ final readonly class PathAnalyzer
     {
         $vertices = [];
         $currentPoint = new Point(0, 0);
+        $smoothControls = $this->getSmoothControlPoints();
 
-        foreach ($this->pathData->getSegments() as $segment) {
+        foreach ($this->pathData->getSegments() as $index => $segment) {
             if ($segment instanceof MoveTo || $segment instanceof LineTo) {
                 $vertices[] = $segment->getTargetPoint();
                 $currentPoint = $segment->getTargetPoint();
-            } elseif ($segment instanceof CurveTo) {
+            } elseif ($segment instanceof CurveTo || $segment instanceof SmoothCurveTo) {
+                $controlPoint1 = $segment instanceof CurveTo ? $segment->getControlPoint1() : $smoothControls[$index];
+
                 // Sample points along the curve
                 for ($t = 0.2; $t <= 1; $t += 0.2) {
                     $vertices[] = $this->getCubicBezierPoint(
                         $currentPoint,
-                        $segment->getControlPoint1(),
+                        $controlPoint1,
                         $segment->getControlPoint2(),
                         $segment->getTargetPoint(),
                         $t
                     );
                 }
                 $currentPoint = $segment->getTargetPoint();
-            } elseif ($segment instanceof QuadraticCurveTo) {
+            } elseif ($segment instanceof QuadraticCurveTo || $segment instanceof SmoothQuadraticCurveTo) {
+                $controlPoint = $segment instanceof QuadraticCurveTo ? $segment->getControlPoint() : $smoothControls[$index];
+
                 // Sample points along the curve
                 for ($t = 0.2; $t <= 1; $t += 0.2) {
                     $vertices[] = $this->getQuadraticBezierPoint(
                         $currentPoint,
-                        $segment->getControlPoint(),
+                        $controlPoint,
                         $segment->getTargetPoint(),
                         $t
                     );
@@ -440,6 +445,68 @@ final readonly class PathAnalyzer
     public function getCenter(): Point
     {
         return $this->getBoundingBox()->getCenter();
+    }
+
+    /**
+     * Resolves the implicit control point of every S and T segment, by segment index.
+     *
+     * An S reflects the second control point of a preceding C or S about the current
+     * point, and a T reflects the control point of a preceding Q or T. After any other
+     * segment the implicit control point is the current point itself.
+     *
+     * @return array<Point>
+     */
+    private function getSmoothControlPoints(): array
+    {
+        $controls = [];
+        $currentPoint = new Point(0, 0);
+        $subpathStart = $currentPoint;
+        $previousCubic = null;
+        $previousQuadratic = null;
+
+        foreach ($this->pathData->getSegments() as $index => $segment) {
+            $cubic = null;
+            $quadratic = null;
+
+            if ($segment instanceof CurveTo) {
+                $cubic = $segment->getControlPoint2();
+            } elseif ($segment instanceof SmoothCurveTo) {
+                $controls[$index] = null === $previousCubic ? $currentPoint : $this->reflect($previousCubic, $currentPoint);
+                $cubic = $segment->getControlPoint2();
+            } elseif ($segment instanceof QuadraticCurveTo) {
+                $quadratic = $segment->getControlPoint();
+            } elseif ($segment instanceof SmoothQuadraticCurveTo) {
+                $quadratic = null === $previousQuadratic ? $currentPoint : $this->reflect($previousQuadratic, $currentPoint);
+                $controls[$index] = $quadratic;
+            }
+
+            if ($segment instanceof HorizontalLineTo) {
+                $currentPoint = new Point($segment->getX(), $currentPoint->y);
+            } elseif ($segment instanceof VerticalLineTo) {
+                $currentPoint = new Point($currentPoint->x, $segment->getY());
+            } elseif ($segment instanceof ClosePath) {
+                $currentPoint = $subpathStart;
+            } elseif (null !== $segment->getTargetPoint()) {
+                $currentPoint = $segment->getTargetPoint();
+            }
+
+            if ($segment instanceof MoveTo) {
+                $subpathStart = $currentPoint;
+            }
+
+            $previousCubic = $cubic;
+            $previousQuadratic = $quadratic;
+        }
+
+        return $controls;
+    }
+
+    /**
+     * Reflects a point about a center.
+     */
+    private function reflect(Point $point, Point $center): Point
+    {
+        return new Point(2 * $center->x - $point->x, 2 * $center->y - $point->y);
     }
 
     /**
