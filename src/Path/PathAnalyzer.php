@@ -181,16 +181,24 @@ final readonly class PathAnalyzer
                 $accumulatedLength += $segmentLength;
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof ArcTo) {
-                $segmentLength = $this->getArcLength($currentPoint, $segment);
+                // Walk the sampled arc so the distance is measured along the ellipse
+                $previous = $currentPoint;
+                foreach ($this->sampleArc($currentPoint, $segment) as $point) {
+                    $chord = $previous->distanceTo($point);
 
-                if ($accumulatedLength + $segmentLength >= $length) {
-                    $remainingLength = $length - $accumulatedLength;
-                    $t = $segmentLength > 0 ? $remainingLength / $segmentLength : 0;
+                    if ($accumulatedLength + $chord >= $length) {
+                        $ratio = $chord > 0 ? ($length - $accumulatedLength) / $chord : 0;
 
-                    return $this->getArcPoint($currentPoint, $segment, $t);
+                        return new Point(
+                            $previous->x + ($point->x - $previous->x) * $ratio,
+                            $previous->y + ($point->y - $previous->y) * $ratio
+                        );
+                    }
+
+                    $accumulatedLength += $chord;
+                    $previous = $point;
                 }
 
-                $accumulatedLength += $segmentLength;
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof HorizontalLineTo) {
                 $point = new Point($segment->getX(), $currentPoint->y);
@@ -308,11 +316,10 @@ final readonly class PathAnalyzer
                 $points[] = $segment->getTargetPoint();
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof ArcTo) {
-                // Sample points along the arc
-                for ($t = 0; $t <= 1; $t += 0.1) {
-                    $points[] = $this->getArcPoint($currentPoint, $segment, $t);
+                $points[] = $currentPoint;
+                foreach ($this->sampleArc($currentPoint, $segment) as $point) {
+                    $points[] = $point;
                 }
-                $points[] = $segment->getTargetPoint();
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof HorizontalLineTo) {
                 $point = new Point($segment->getX(), $currentPoint->y);
@@ -403,9 +410,8 @@ final readonly class PathAnalyzer
                 }
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof ArcTo) {
-                // Sample points along the arc
-                for ($t = 0.2; $t <= 1; $t += 0.2) {
-                    $vertices[] = $this->getArcPoint($currentPoint, $segment, $t);
+                foreach ($this->sampleArc($currentPoint, $segment) as $vertex) {
+                    $vertices[] = $vertex;
                 }
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof HorizontalLineTo) {
@@ -540,66 +546,131 @@ final readonly class PathAnalyzer
     }
 
     /**
-     * Calculates the approximate length of an elliptical arc.
+     * Calculates the length of an elliptical arc along its sampled points.
      *
      * @param Point $start Start point
      * @param ArcTo $arc   Arc segment
      *
-     * @return float The approximate length
+     * @return float The length, within 0.002 percent of the exact one
      */
     private function getArcLength(Point $start, ArcTo $arc): float
     {
-        // Use Ramanujan's approximation for ellipse perimeter
-        // For a full ellipse: π[3(a+b) - √((3a+b)(a+3b))]
-        // We scale by the angle swept
-
-        $rx = $arc->getRx();
-        $ry = $arc->getRy();
-        $end = $arc->getTargetPoint();
-
-        // Simple approximation: use multiple line segments
-        $steps = 20;
         $length = 0.0;
-        $prevPoint = $start;
+        $previous = $start;
 
-        for ($i = 1; $i <= $steps; ++$i) {
-            $t = $i / $steps;
-            $point = $this->getArcPoint($start, $arc, $t);
-            $dx = $point->x - $prevPoint->x;
-            $dy = $point->y - $prevPoint->y;
-            $length += sqrt($dx * $dx + $dy * $dy);
-            $prevPoint = $point;
+        foreach ($this->sampleArc($start, $arc) as $point) {
+            $length += $previous->distanceTo($point);
+            $previous = $point;
         }
 
         return $length;
     }
 
     /**
-     * Gets a point on an elliptical arc at parameter t.
-     *
-     * Note: This is a simplified implementation using linear interpolation.
-     * For production use with precise arc calculations, consider converting
-     * arcs to cubic Bezier curves first using the morphing PathNormalizer
-     * (Atelier\Svg\Morphing\PathNormalizer), which converts arcs to
-     * cubic curves for accurate interpolation.
+     * Samples an elliptical arc one degree of sweep at a time, from the first point after
+     * the start through to the end point.
      *
      * @param Point $start Start point
      * @param ArcTo $arc   Arc segment
-     * @param float $t     Parameter (0 to 1)
      *
-     * @return Point The point at parameter t
+     * @return list<Point>
      */
-    private function getArcPoint(Point $start, ArcTo $arc, float $t): Point
+    private function sampleArc(Point $start, ArcTo $arc): array
+    {
+        $center = $this->getArcCenter($start, $arc);
+
+        if (null === $center) {
+            // SVG draws such an arc as a straight line to its end point
+            return [$arc->getTargetPoint()];
+        }
+
+        [$cx, $cy, $rx, $ry, $phi, $theta, $delta] = $center;
+        $cosPhi = cos($phi);
+        $sinPhi = sin($phi);
+        $steps = max(1, (int) ceil(abs(rad2deg($delta))));
+        $points = [];
+
+        for ($i = 1; $i < $steps; ++$i) {
+            $angle = $theta + $delta * $i / $steps;
+            $x = $rx * cos($angle);
+            $y = $ry * sin($angle);
+            $points[] = new Point(
+                $cx + $cosPhi * $x - $sinPhi * $y,
+                $cy + $sinPhi * $x + $cosPhi * $y
+            );
+        }
+
+        // End exactly on the end point the path data gives
+        $points[] = $arc->getTargetPoint();
+
+        return $points;
+    }
+
+    /**
+     * Converts an arc from its endpoint form to its center form.
+     *
+     * Follows SVG 1.1 appendix F.6.5, with the radius correction of F.6.6.2 for radii too
+     * small to join the endpoints. Returns null when SVG draws the arc as a straight line:
+     * a zero radius, or endpoints that coincide.
+     *
+     * @return array{float, float, float, float, float, float, float}|null center x and y, radii, x-axis rotation, start angle and sweep, angles in radians
+     */
+    private function getArcCenter(Point $start, ArcTo $arc): ?array
     {
         $end = $arc->getTargetPoint();
+        $rx = abs($arc->getRx());
+        $ry = abs($arc->getRy());
 
-        // Simplified linear interpolation between start and end
-        // A full implementation would calculate the actual elliptical arc path
-        // considering rx, ry, rotation, large-arc-flag, and sweep-flag
+        if (0.0 === $rx || 0.0 === $ry || ($start->x === $end->x && $start->y === $end->y)) {
+            return null;
+        }
 
-        return new Point(
-            $start->x + ($end->x - $start->x) * $t,
-            $start->y + ($end->y - $start->y) * $t
-        );
+        $phi = deg2rad(fmod($arc->getXAxisRotation(), 360.0));
+        $cosPhi = cos($phi);
+        $sinPhi = sin($phi);
+
+        // F.6.5.1: the midpoint offset, in the frame of the ellipse
+        $halfDx = ($start->x - $end->x) / 2;
+        $halfDy = ($start->y - $end->y) / 2;
+        $x1 = $cosPhi * $halfDx + $sinPhi * $halfDy;
+        $y1 = -$sinPhi * $halfDx + $cosPhi * $halfDy;
+
+        // F.6.6.2: enlarge radii that cannot reach both endpoints
+        $lambda = ($x1 * $x1) / ($rx * $rx) + ($y1 * $y1) / ($ry * $ry);
+        if ($lambda > 1) {
+            $rx *= sqrt($lambda);
+            $ry *= sqrt($lambda);
+        }
+
+        // F.6.5.2: the center in the frame of the ellipse
+        $numerator = $rx * $rx * $ry * $ry - $rx * $rx * $y1 * $y1 - $ry * $ry * $x1 * $x1;
+        $denominator = $rx * $rx * $y1 * $y1 + $ry * $ry * $x1 * $x1;
+        $coefficient = sqrt(max(0.0, $numerator) / $denominator);
+        if ($arc->getLargeArcFlag() === $arc->getSweepFlag()) {
+            $coefficient = -$coefficient;
+        }
+        $centerX1 = $coefficient * $rx * $y1 / $ry;
+        $centerY1 = -$coefficient * $ry * $x1 / $rx;
+
+        // F.6.5.3: the center in user space
+        $cx = $cosPhi * $centerX1 - $sinPhi * $centerY1 + ($start->x + $end->x) / 2;
+        $cy = $sinPhi * $centerX1 + $cosPhi * $centerY1 + ($start->y + $end->y) / 2;
+
+        // F.6.5.5 and F.6.5.6: the start angle and the sweep the flags select
+        $startX = ($x1 - $centerX1) / $rx;
+        $startY = ($y1 - $centerY1) / $ry;
+        $endX = (-$x1 - $centerX1) / $rx;
+        $endY = (-$y1 - $centerY1) / $ry;
+
+        $theta = atan2($startY, $startX);
+        $delta = atan2($startX * $endY - $startY * $endX, $startX * $endX + $startY * $endY);
+
+        if ($arc->getSweepFlag() && $delta < 0) {
+            $delta += 2 * M_PI;
+        } elseif (!$arc->getSweepFlag() && $delta > 0) {
+            $delta -= 2 * M_PI;
+        }
+
+        return [$cx, $cy, $rx, $ry, $phi, $theta, $delta];
     }
 }

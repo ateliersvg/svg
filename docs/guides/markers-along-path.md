@@ -119,7 +119,7 @@ $square = Path::rectangle(40, 20, 60, 60);
 $star   = Path::star(150, 50, 30, 15, 5);
 
 // Same API works on all of them:
-$length = $ring->getLength();          // 226.27 - cubic-Bezier approximation of a circle
+$length = $ring->getLength();          // 251.32 - the perimeter of the circle, 2 * pi * 40, within 0.01
 $top    = $ring->getPointAtLength(0);  // (110, 50) - leftmost point of the ring
 ```
 

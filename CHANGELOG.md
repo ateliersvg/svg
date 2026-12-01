@@ -30,6 +30,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `CollapseGroupsPass` dropping group attributes the child also carries, such as a `style` holding `display:none`, a non-inherited `opacity` or a referenced `id`
 - `RemoveEmptyGroupsPass` unwrapping a group with `opacity` or `vector-effect`, losing the group opacity over children with their own and applying `vector-effect` to children
 - Prefixed attributes such as `inkscape:label` or `foo:bar` written without their `xmlns:` declaration; the loader now keeps the declaration of each prefix an attribute uses on the root element
+- `PathAnalyzer` measuring an elliptical arc as the straight line between its endpoints: `getLength()`, `getPointAtLength()`, `getBoundingBox()`, `getVertices()` and `containsPoint()` now follow the ellipse, so a circle of radius 60 drawn with four arcs measures 376.99 instead of 339.41
 
 ## 1.1.0 - 2026-09-19
 
