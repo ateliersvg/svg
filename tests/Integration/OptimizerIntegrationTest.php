@@ -276,6 +276,28 @@ final class OptimizerIntegrationTest extends TestCase
         $this->assertStringContainsString('<svg', $reoptimizedContent, 'Re-dumped SVG should still be valid');
     }
 
+    #[DataProvider('presetProvider')]
+    public function testKeepsGroupFillInsteadOfCopyingItOntoEveryChild(string $preset): void
+    {
+        $inputContent = file_get_contents(self::INPUT_DIR.'/optimizer-grouped-fill.svg');
+        $this->assertNotFalse($inputContent);
+
+        $document = $this->loader->loadFromString($inputContent);
+        (new Optimizer(OptimizerPresets::get($preset)))->optimize($document);
+        $output = (new CompactXmlDumper())->includeXmlDeclaration(false)->dump($document);
+
+        $this->assertSame(1, substr_count($output, 'fill="#16161a"'), $output);
+        $this->assertLessThan(\strlen($inputContent), \strlen($output));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function presetProvider(): iterable
+    {
+        foreach (['safe', 'default', 'web', 'aggressive'] as $preset) {
+            yield $preset => [$preset];
+        }
+    }
+
     #[DataProvider('emptiedDefsProvider')]
     public function testLeavesNoEmptyDefs(string $filename, string $preset): void
     {

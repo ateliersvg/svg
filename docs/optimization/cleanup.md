@@ -155,7 +155,7 @@ new RemoveEmptyElementsPass(
 
 ## RemoveEmptyGroupsPass
 
-Removes empty `<g>` elements. When `unwrapAttributeLessGroups` is enabled, groups with children but no meaningful attributes are unwrapped (children promoted to parent). Propagatable presentation attributes (fill, stroke, opacity, etc.) are merged into children.
+Removes empty `<g>` elements. When `unwrapAttributeLessGroups` is enabled, groups with children but no meaningful attributes are unwrapped (children promoted to parent). A group carrying only propagatable presentation attributes (fill, stroke, opacity, etc.) is unwrapped too, its attributes copied onto the children that lack them, but only when those copies take no more bytes than the `<g>` they replace. A `fill` shared by many children stays on the group.
 
 ```php
 new RemoveEmptyGroupsPass(

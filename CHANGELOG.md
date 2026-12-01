@@ -18,6 +18,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `ConvertColorsPass` ignoring `convertRgb: false` and converting `rgb()` and `rgba()` colors anyway
 - Circles and ellipses converted to paths drawn counterclockwise, reversing their dash pattern
 - Empty `<defs/>` left in optimized output once its definitions or its unused id were removed
+- `RemoveEmptyGroupsPass` unwrapping a group whose attributes take more bytes once copied onto every child
 
 ## 1.1.0 - 2026-09-19
 
