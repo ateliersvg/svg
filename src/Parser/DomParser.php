@@ -214,6 +214,13 @@ final class DomParser implements ParserInterface
      * @param ParseProfile $profile      The parsing profile to use (default: LENIENT)
      * @param int          $maxInputSize Maximum allowed input size in bytes (default: 10 MB)
      */
+    /**
+     * Namespace URIs by prefix, for the prefixed attributes met while parsing.
+     *
+     * @var array<string, string>
+     */
+    private array $namespaces = [];
+
     public function __construct(private ParseProfile $profile = ParseProfile::LENIENT, private readonly int $maxInputSize = self::DEFAULT_MAX_INPUT_SIZE)
     {
     }
@@ -290,8 +297,18 @@ final class DomParser implements ParserInterface
             }
 
             // Parse the root SVG element and its children
+            $this->namespaces = [];
             $document = new Document();
             $svgElement = $this->parseSvgElement($rootElement);
+
+            // Declare on the root every prefix an attribute uses, so the
+            // dumper can write a well-formed document
+            foreach ($this->takeNamespaces() as $prefix => $uri) {
+                if (!$svgElement->hasAttribute('xmlns:'.$prefix)) {
+                    $svgElement->setAttribute('xmlns:'.$prefix, $uri);
+                }
+            }
+
             $document->setRootElement($svgElement);
 
             return $document;
@@ -325,6 +342,19 @@ final class DomParser implements ParserInterface
         }
 
         return $this->parse($content);
+    }
+
+    /**
+     * Returns the prefixes collected while parsing and forgets them.
+     *
+     * @return array<string, string>
+     */
+    private function takeNamespaces(): array
+    {
+        $namespaces = $this->namespaces;
+        $this->namespaces = [];
+
+        return $namespaces;
     }
 
     /**
@@ -440,6 +470,11 @@ final class DomParser implements ParserInterface
             // Skip xmlns attributes as they're handled separately
             if (str_starts_with($name, 'xmlns')) {
                 continue;
+            }
+
+            $prefix = (string) $attr->prefix;
+            if ('' !== $prefix && 'xml' !== $prefix && null !== $attr->namespaceURI) {
+                $this->namespaces[$prefix] ??= $attr->namespaceURI;
             }
 
             $svgElement->setAttribute($name, (string) $value);

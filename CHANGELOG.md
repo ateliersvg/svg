@@ -13,6 +13,8 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Loader keeps `xlink:href` as loaded on `<use>` and `<textPath>` instead of also copying it into `href`; read it with `getAttribute('xlink:href')` or `getHref()`
 - Dumpers write `href` and `xlink:href` under the name the document holds, each once, with a single `xmlns:xlink` on the root
 - Preset optimization (`Svg::optimize*()`, `Document::optimize()`, `Optimizer::forDocument()`) keeps the input when the result is larger
+- `web` and `aggressive` presets run `ConvertShapeToPathPass` with `allowExpansion: false`, leaving a shape alone when its path would be longer
+- `ConvertShapeToPathPass` with `allowExpansion: false` measures the path data as `ConvertPathDataPass` writes it, not in its long form
 
 ### Fixed
 
@@ -25,6 +27,9 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Empty `<defs/>` left in optimized output once its definitions or its unused id were removed
 - `RemoveEmptyGroupsPass` unwrapping a group whose attributes take more bytes once copied onto every child
 - `clone()` and `cloneDeep()` adding constructor defaults the original no longer carried: `version` and `xmlns` on `<svg>`, `type` on `<style>` and `<script>`
+- `CollapseGroupsPass` dropping group attributes the child also carries, such as a `style` holding `display:none`, a non-inherited `opacity` or a referenced `id`
+- `RemoveEmptyGroupsPass` unwrapping a group with `opacity` or `vector-effect`, losing the group opacity over children with their own and applying `vector-effect` to children
+- Prefixed attributes such as `inkscape:label` or `foo:bar` written without their `xmlns:` declaration; the loader now keeps the declaration of each prefix an attribute uses on the root element
 
 ## 1.1.0 - 2026-09-19
 

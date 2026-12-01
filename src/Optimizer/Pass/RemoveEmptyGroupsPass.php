@@ -28,7 +28,11 @@ final class RemoveEmptyGroupsPass implements OptimizerPassInterface
 
     /**
      * Attributes that can be safely propagated from a group to its children when unwrapping.
-     * These are presentation attributes that don't rely on inheritance order.
+     *
+     * Only inherited properties: a child value overrides the group value, so
+     * copying the group value onto the children that lack it draws the same.
+     * A non-inherited one such as opacity composes with the child's own value,
+     * and vector-effect does nothing on a group, so neither can move.
      *
      * @var list<string>
      */
@@ -42,9 +46,7 @@ final class RemoveEmptyGroupsPass implements OptimizerPassInterface
         'stroke-dashoffset',
         'fill-opacity',
         'stroke-opacity',
-        'opacity',
         'color',
-        'vector-effect',
     ];
 
     /**
@@ -148,6 +150,13 @@ final class RemoveEmptyGroupsPass implements OptimizerPassInterface
         foreach (array_keys($attributes) as $name) {
             if (!in_array($name, self::PROPAGATABLE_ATTRIBUTES, true)) {
                 return false;
+            }
+
+            // A child that inherits explicitly would inherit from further up
+            foreach ($group->getChildren() as $child) {
+                if ('inherit' === trim($child->getAttribute($name) ?? '')) {
+                    return false;
+                }
             }
         }
 

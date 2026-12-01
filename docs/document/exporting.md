@@ -61,7 +61,7 @@ Data URIs automatically strip the XML declaration for a more compact result.
 
 Under the hood, all serialization uses dumper classes. You can use them directly for full control.
 
-Dumpers write each attribute under the name the document holds: an `href` stays `href`, an `xlink:href` stays `xlink:href`. When an element carries an `xlink:` attribute, the root declares `xmlns:xlink` once.
+Dumpers write each attribute under the name the document holds: an `href` stays `href`, an `xlink:href` stays `xlink:href`. When an element carries a prefixed attribute such as `xlink:href` or `inkscape:label`, the root declares that prefix once. The loader records the `xmlns:` declaration of every prefix an attribute uses on the root element, and a declaration no attribute uses is not written.
 
 ### CompactXmlDumper
 

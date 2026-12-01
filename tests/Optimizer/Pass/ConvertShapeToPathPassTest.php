@@ -946,6 +946,24 @@ final class ConvertShapeToPathPassTest extends TestCase
         $this->assertInstanceOf(CircleElement::class, $children[0]);
     }
 
+    public function testAllowExpansionFalseMeasuresThePathAsWrittenCompactly(): void
+    {
+        $pass = new ConvertShapeToPathPass(allowExpansion: false);
+        $svg = new SvgElement();
+        $rect = new RectElement();
+        $rect->setAttribute('x', '120');
+        $rect->setAttribute('y', '120');
+        $rect->setAttribute('width', '13');
+        $rect->setAttribute('height', '1');
+        $svg->appendChild($rect);
+
+        $pass->optimize(new Document($svg));
+
+        // 34 bytes of attributes against "M120 120 L133 120 L133 121 L120 121 Z"
+        // as built, which ConvertPathDataPass writes "M120 120h13v1H120Z"
+        $this->assertInstanceOf(PathElement::class, $svg->getChildren()[0]);
+    }
+
     public function testAllowExpansionFalsePermitsShorterPath(): void
     {
         $pass = new ConvertShapeToPathPass(allowExpansion: false);

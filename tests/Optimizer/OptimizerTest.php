@@ -255,14 +255,22 @@ final class OptimizerTest extends TestCase
         $this->assertLessThanOrEqual($inputSize, \strlen($svg->toString()));
     }
 
-    public function testCustomPipelineKeepsAGrowingPresetResult(): void
+    #[DataProvider('shapeConvertingPresets')]
+    public function testShapeConvertingPresetsDoNotGrowTheChartOnTheirOwn(string $preset): void
     {
         $document = (new DomLoader())->loadFromString($this->growingFixture());
         $inputSize = \strlen($document->toString());
 
-        (new Optimizer(OptimizerPresets::web()))->optimize($document);
+        (new Optimizer(OptimizerPresets::get($preset)))->optimize($document);
 
-        $this->assertGreaterThan($inputSize, \strlen($document->toString()));
+        $this->assertLessThanOrEqual($inputSize, \strlen($document->toString()));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function shapeConvertingPresets(): iterable
+    {
+        yield 'web' => ['web'];
+        yield 'aggressive' => ['aggressive'];
     }
 
     /** @return iterable<string, array{string}> */
@@ -282,7 +290,7 @@ final class OptimizerTest extends TestCase
     }
 
     /**
-     * A small chart the web and aggressive presets grow by converting shapes to paths.
+     * A small chart the web and aggressive presets grew by converting shapes to longer paths.
      */
     private function growingFixture(): string
     {

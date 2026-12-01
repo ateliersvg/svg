@@ -15,6 +15,7 @@ use Atelier\Svg\Element\Structural\UseElement;
 use Atelier\Svg\Element\SvgElement;
 use Atelier\Svg\Loader\DomLoader;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CompactXmlDumper::class)]
@@ -265,6 +266,47 @@ final class CompactXmlDumperTest extends TestCase
         $output = $this->dumper->includeXmlDeclaration(false)->dump(new Document($svg));
 
         $this->assertSame(1, substr_count($output, 'xmlns:xlink='));
+    }
+
+    #[DataProvider('prefixedAttributes')]
+    public function testKeepTheDeclarationOfAPrefixedAttribute(string $declaration, string $attribute): void
+    {
+        $output = $this->dumpString(
+            '<svg xmlns="http://www.w3.org/2000/svg" '.$declaration.'><rect '.$attribute.' width="1" height="1"/></svg>'
+        );
+
+        $this->assertStringContainsString($declaration, $output);
+        $this->assertStringContainsString($attribute, $output);
+        $this->assertWellFormedWithNamespaces($output);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function prefixedAttributes(): iterable
+    {
+        yield 'custom prefix' => ['xmlns:foo="urn:foo"', 'foo:bar="1"'];
+        yield 'inkscape' => ['xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"', 'inkscape:label="Leaf"'];
+    }
+
+    public function testDropAnUnusedXlinkDeclaration(): void
+    {
+        $output = $this->dumpString(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use href="#a"/></svg>'
+        );
+
+        $this->assertStringNotContainsString('xlink', $output);
+    }
+
+    private function assertWellFormedWithNamespaces(string $xml): void
+    {
+        $previous = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $loaded = (new \DOMDocument())->loadXML($xml);
+        $errors = array_map(static fn (\LibXMLError $error): string => trim($error->message), libxml_get_errors());
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $this->assertTrue($loaded);
+        $this->assertSame([], $errors);
     }
 
     private function dumpString(string $svg): string

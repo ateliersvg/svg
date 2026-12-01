@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Atelier\Svg\Tests\Integration;
 
+use Atelier\Svg\Element\ElementInterface;
 use Atelier\Svg\Element\SvgElement;
 use Atelier\Svg\Optimizer\Optimizer;
 use Atelier\Svg\Optimizer\OptimizerPresets;
 use Atelier\Svg\Svg;
+use Atelier\Svg\Visitor\CallbackVisitor;
+use Atelier\Svg\Visitor\Traverser;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +60,40 @@ final class OptimizerRenderingPreservationTest extends TestCase
         $this->assertSame('2', $child->getAttribute('stroke-width'));
     }
 
+    #[DataProvider('presets')]
+    public function testKeepsAHiddenLayerHidden(string $preset): void
+    {
+        $root = $this->optimizeFixture('hidden-layer', $preset);
+        $strokedRed = [];
+        (new Traverser(new CallbackVisitor(static function (ElementInterface $element) use (&$strokedRed): bool {
+            $stroke = $element->getAttribute('stroke') ?? '';
+            $style = $element->getAttribute('style') ?? '';
+            if (\in_array($stroke, ['red', '#f00', '#ff0000'], true) || 1 === preg_match('/stroke:\s*(red|#f00|#ff0000)\b/i', $style)) {
+                $strokedRed[] = $element;
+            }
+
+            return true;
+        })))->traverse($root);
+
+        $this->assertCount(1, $strokedRed);
+        $this->assertTrue($this->isHidden($strokedRed[0]));
+    }
+
+    #[DataProvider('presets')]
+    public function testDeclaresEveryPrefixLeftInTheOutput(string $preset): void
+    {
+        $output = Svg::fromString(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:foo="urn:foo" viewBox="0 0 10 10"><rect foo:bar="1" width="10" height="10"/></svg>'
+        )->optimizeWith(OptimizerPresets::get($preset))->toString();
+
+        preg_match_all('/\s([a-zA-Z][\w.-]*):[\w.-]+="/', $output, $prefixes);
+        foreach (array_unique($prefixes[1]) as $prefix) {
+            if ('xmlns' !== $prefix && 'xml' !== $prefix) {
+                $this->assertStringContainsString('xmlns:'.$prefix.'=', $output);
+            }
+        }
+    }
+
     /** @return iterable<string, array{string}> */
     public static function presets(): iterable
     {
@@ -83,5 +120,17 @@ final class OptimizerRenderingPreservationTest extends TestCase
         self::assertNotNull($root);
 
         return $root;
+    }
+
+    private function isHidden(ElementInterface $element): bool
+    {
+        for ($node = $element; null !== $node; $node = $node->getParent()) {
+            if ('none' === $node->getAttribute('display')
+                || 1 === preg_match('/display\s*:\s*none/i', $node->getAttribute('style') ?? '')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

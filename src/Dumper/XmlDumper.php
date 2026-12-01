@@ -18,7 +18,16 @@ abstract class XmlDumper implements DumperInterface
 
     private const string XMLNS_NAMESPACE = 'http://www.w3.org/2000/xmlns/';
 
+    private const string XML_NAMESPACE = 'http://www.w3.org/XML/1998/namespace';
+
     private ?XmlFormatterInterface $formatter = null;
+
+    /**
+     * Namespace URIs by prefix, from the xmlns:* attributes the document holds.
+     *
+     * @var array<string, string>
+     */
+    private array $namespaces = [];
 
     private bool $includeXmlDeclaration = true;
 
@@ -71,6 +80,14 @@ abstract class XmlDumper implements DumperInterface
             throw new RuntimeException('Document has no root element');
         }
 
+        // Declarations on the root cover attributes the root itself carries
+        $this->namespaces = ['xlink' => self::XLINK_NAMESPACE];
+        foreach ($rootElement->getAttributes() as $name => $value) {
+            if (str_starts_with($name, 'xmlns:')) {
+                $this->namespaces[substr($name, 6)] = $value;
+            }
+        }
+
         $root = $this->createDomElement($rootElement, $dom);
         $this->populateElement($rootElement, $root, $root, $dom);
 
@@ -91,9 +108,10 @@ abstract class XmlDumper implements DumperInterface
     /**
      * Writes the attributes, children and text of an SVG element onto its DOM element.
      *
-     * Children are attached before their attributes are set, so an xlink:
-     * attribute finds the namespace declared once on the root instead of
-     * declaring it again on its own element.
+     * Children are attached before their attributes are set, so a prefixed
+     * attribute finds its namespace declared once on the root instead of
+     * declaring it again on its own element. A declaration the document holds
+     * is written only once an attribute uses its prefix.
      */
     private function populateElement(ElementInterface $element, \DOMElement $domElement, \DOMElement $root, \DOMDocument $dom): void
     {
@@ -105,16 +123,19 @@ abstract class XmlDumper implements DumperInterface
                 continue;
             }
 
-            // Declared on the root when an xlink: attribute needs it
-            if ('xmlns:xlink' === $name) {
+            // Declared on the root once an attribute uses the prefix
+            if (str_starts_with($name, 'xmlns:')) {
+                $this->namespaces[substr($name, 6)] ??= (string) $value;
                 continue;
             }
 
-            if (str_starts_with($name, 'xlink:')) {
-                if (self::XLINK_NAMESPACE !== $root->lookupNamespaceURI('xlink')) {
-                    $root->setAttributeNS(self::XMLNS_NAMESPACE, 'xmlns:xlink', self::XLINK_NAMESPACE);
+            $uri = $this->namespaceOf($name);
+            if (null !== $uri) {
+                $prefix = strstr($name, ':', true);
+                if (self::XML_NAMESPACE !== $uri && null === $root->lookupNamespaceURI((string) $prefix)) {
+                    $root->setAttributeNS(self::XMLNS_NAMESPACE, 'xmlns:'.$prefix, $uri);
                 }
-                $domElement->setAttributeNS(self::XLINK_NAMESPACE, $name, (string) $value);
+                $domElement->setAttributeNS($uri, $name, (string) $value);
                 continue;
             }
 
@@ -132,6 +153,23 @@ abstract class XmlDumper implements DumperInterface
         if (null !== $textContent && '' !== $textContent) {
             $domElement->appendChild($dom->createTextNode($textContent));
         }
+    }
+
+    /**
+     * The namespace URI of a prefixed attribute name, when its prefix is known.
+     */
+    private function namespaceOf(string $name): ?string
+    {
+        $prefix = strstr($name, ':', true);
+        if (false === $prefix) {
+            return null;
+        }
+
+        if ('xml' === $prefix) {
+            return self::XML_NAMESPACE;
+        }
+
+        return $this->namespaces[$prefix] ?? null;
     }
 
     private function stripXmlDeclaration(string $xml): string
