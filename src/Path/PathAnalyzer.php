@@ -507,6 +507,83 @@ final readonly class PathAnalyzer
     }
 
     /**
+     * Calculates the signed area of each subpath, in order.
+     *
+     * A subpath ends on a moveto or a closepath and is closed by a straight line back to
+     * its start, as a fill closes it. Lines, curves and arcs each contribute the exact
+     * area their geometry sweeps, so a circle drawn with arcs measures pi * r^2.
+     *
+     * The sign gives the winding, as in Path::isClockwise(): a contour drawn against the
+     * one around it has the opposite sign, so summing the values subtracts it as a hole.
+     *
+     * @return list<float>
+     */
+    public function getSubpathAreas(): array
+    {
+        $areas = [];
+        $twiceArea = 0.0;
+        $open = false;
+        $currentPoint = new Point(0, 0);
+        $subpathStart = $currentPoint;
+        $smoothControls = $this->getSmoothControlPoints();
+
+        foreach ($this->pathData->getSegments() as $index => $segment) {
+            if ($segment instanceof MoveTo || $segment instanceof ClosePath) {
+                if ($open) {
+                    $areas[] = ($twiceArea + $this->getLineTwiceArea($currentPoint, $subpathStart)) / 2;
+                }
+
+                $currentPoint = $segment instanceof MoveTo ? $segment->getTargetPoint() : $subpathStart;
+                $subpathStart = $currentPoint;
+                $twiceArea = 0.0;
+                $open = false;
+
+                continue;
+            }
+
+            $open = true;
+
+            if ($segment instanceof CurveTo || $segment instanceof SmoothCurveTo) {
+                $controlPoint1 = $segment instanceof CurveTo ? $segment->getControlPoint1() : $smoothControls[$index];
+                $points = [$currentPoint, $controlPoint1, $segment->getControlPoint2(), $segment->getTargetPoint()];
+                $twiceArea += $this->getCurveTwiceArea(
+                    fn (float $t): Point => $this->getCubicBezierPoint(...$points, t: $t),
+                    fn (float $t): Point => $this->getCubicBezierDerivative(...$points, t: $t),
+                );
+                $currentPoint = $segment->getTargetPoint();
+            } elseif ($segment instanceof QuadraticCurveTo || $segment instanceof SmoothQuadraticCurveTo) {
+                $controlPoint = $segment instanceof QuadraticCurveTo ? $segment->getControlPoint() : $smoothControls[$index];
+                $points = [$currentPoint, $controlPoint, $segment->getTargetPoint()];
+                $twiceArea += $this->getCurveTwiceArea(
+                    fn (float $t): Point => $this->getQuadraticBezierPoint(...$points, t: $t),
+                    fn (float $t): Point => $this->getQuadraticBezierDerivative(...$points, t: $t),
+                );
+                $currentPoint = $segment->getTargetPoint();
+            } elseif ($segment instanceof ArcTo) {
+                $twiceArea += $this->getArcTwiceArea($currentPoint, $segment);
+                $currentPoint = $segment->getTargetPoint();
+            } else {
+                if ($segment instanceof HorizontalLineTo) {
+                    $point = new Point($segment->getX(), $currentPoint->y);
+                } elseif ($segment instanceof VerticalLineTo) {
+                    $point = new Point($currentPoint->x, $segment->getY());
+                } else {
+                    $point = $segment->getTargetPoint() ?? $currentPoint;
+                }
+
+                $twiceArea += $this->getLineTwiceArea($currentPoint, $point);
+                $currentPoint = $point;
+            }
+        }
+
+        if ($open) {
+            $areas[] = ($twiceArea + $this->getLineTwiceArea($currentPoint, $subpathStart)) / 2;
+        }
+
+        return $areas;
+    }
+
+    /**
      * Gets the center point of the path's bounding box.
      */
     public function getCenter(): Point
@@ -676,6 +753,79 @@ final readonly class PathAnalyzer
         return new Point(
             $mt2 * $p0->x + 2 * $mt * $t * $p1->x + $t2 * $p2->x,
             $mt2 * $p0->y + 2 * $mt * $t * $p1->y + $t2 * $p2->y
+        );
+    }
+
+    /**
+     * Twice the signed area a straight segment sweeps about the origin.
+     */
+    private function getLineTwiceArea(Point $from, Point $to): float
+    {
+        return $from->x * $to->y - $to->x * $from->y;
+    }
+
+    /**
+     * Twice the signed area a polynomial curve sweeps about the origin: the integral of
+     * x dy - y dx, exact for a cubic through three-point Gauss-Legendre quadrature.
+     *
+     * @param \Closure(float): Point $point      The point at parameter t
+     * @param \Closure(float): Point $derivative The derivative at parameter t
+     */
+    private function getCurveTwiceArea(\Closure $point, \Closure $derivative): float
+    {
+        $offset = sqrt(0.15);
+        $sum = 0.0;
+
+        foreach ([[0.5 - $offset, 5 / 18], [0.5, 8 / 18], [0.5 + $offset, 5 / 18]] as [$t, $weight]) {
+            $p = $point($t);
+            $d = $derivative($t);
+            $sum += $weight * ($p->x * $d->y - $p->y * $d->x);
+        }
+
+        return $sum;
+    }
+
+    /**
+     * Twice the signed area an elliptical arc sweeps about the origin.
+     *
+     * Integrating x dy - y dx along the center form gives rx * ry times the swept angle,
+     * plus the terms the center offset adds between the two endpoints.
+     */
+    private function getArcTwiceArea(Point $start, ArcTo $arc): float
+    {
+        $end = $arc->getTargetPoint();
+        $center = $this->getArcCenter($start, $arc);
+
+        if (null === $center) {
+            return $this->getLineTwiceArea($start, $end);
+        }
+
+        [$cx, $cy, $rx, $ry, , , $delta] = $center;
+
+        return $rx * $ry * $delta + $cx * ($end->y - $start->y) - $cy * ($end->x - $start->x);
+    }
+
+    /**
+     * Gets the derivative of a cubic Bezier curve at parameter t.
+     */
+    private function getCubicBezierDerivative(Point $p0, Point $p1, Point $p2, Point $p3, float $t): Point
+    {
+        $mt = 1 - $t;
+
+        return new Point(
+            3 * $mt * $mt * ($p1->x - $p0->x) + 6 * $mt * $t * ($p2->x - $p1->x) + 3 * $t * $t * ($p3->x - $p2->x),
+            3 * $mt * $mt * ($p1->y - $p0->y) + 6 * $mt * $t * ($p2->y - $p1->y) + 3 * $t * $t * ($p3->y - $p2->y)
+        );
+    }
+
+    /**
+     * Gets the derivative of a quadratic Bezier curve at parameter t.
+     */
+    private function getQuadraticBezierDerivative(Point $p0, Point $p1, Point $p2, float $t): Point
+    {
+        return new Point(
+            2 * (1 - $t) * ($p1->x - $p0->x) + 2 * $t * ($p2->x - $p1->x),
+            2 * (1 - $t) * ($p1->y - $p0->y) + 2 * $t * ($p2->y - $p1->y)
         );
     }
 

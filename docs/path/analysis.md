@@ -64,6 +64,15 @@ $vertices = $analyzer->getVertices(); // Point[]: sampled vertices
 $center = $analyzer->getCenter();     // center of the bounding box
 ```
 
+### Area
+
+`getSubpathAreas()` returns the signed area of each subpath, in order. Each subpath is closed by a straight line back to its start, and lines, curves and arcs contribute the exact area they sweep. The sign gives the winding, so a contour drawn against the one around it has the opposite sign. `Path::getArea()` sums these values, which subtracts such a contour as a hole:
+
+```php
+$areas = $analyzer->getSubpathAreas(); // [10000.0, -2500.0] for a square with a square hole
+Path::parse('M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z')->getArea(); // 7500.0
+```
+
 ### Shortcuts from PathBuilder
 
 PathBuilder exposes analyzer shortcuts directly:

@@ -326,26 +326,17 @@ final class Path implements \Stringable
     /**
      * Calculate the area enclosed by the path.
      *
-     * Uses the shoelace formula (also known as surveyor's formula).
-     * Works for simple polygons. Returns absolute value.
+     * Sums the signed area of each subpath, measured on its lines, curves and arcs, so a
+     * contour drawn against the one around it is subtracted as a hole. Returns the
+     * absolute value.
+     *
+     * @see PathAnalyzer::getSubpathAreas()
      */
     public function getArea(): float
     {
-        $vertices = $this->getVertices();
-        $n = count($vertices);
+        $analyzer = new PathAnalyzer($this->data);
 
-        if ($n < 3) {
-            return 0.0;
-        }
-
-        $area = 0.0;
-        for ($i = 0; $i < $n; ++$i) {
-            $j = ($i + 1) % $n;
-            $area += $vertices[$i]->x * $vertices[$j]->y;
-            $area -= $vertices[$j]->x * $vertices[$i]->y;
-        }
-
-        return abs($area / 2.0);
+        return abs(array_sum($analyzer->getSubpathAreas()));
     }
 
     /**
