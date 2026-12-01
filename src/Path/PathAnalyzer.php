@@ -25,9 +25,14 @@ use Atelier\Svg\Path\Segment\VerticalLineTo;
  */
 final readonly class PathAnalyzer
 {
-    public function __construct(
-        private Data $pathData,
-    ) {
+    /**
+     * The path with every relative command resolved against the current point.
+     */
+    private Data $pathData;
+
+    public function __construct(Data $pathData)
+    {
+        $this->pathData = PathUtils::toAbsolute($pathData);
     }
 
     /**

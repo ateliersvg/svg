@@ -252,6 +252,10 @@ final class PathUtils
             } elseif ($segment instanceof ClosePath) {
                 $absoluteSegments[] = $segment;
                 $currentPoint = $subpathStart;
+            } else {
+                // A segment type this method does not know is kept as it is
+                $absoluteSegments[] = $segment;
+                $currentPoint = $segment->getTargetPoint() ?? $currentPoint;
             }
         }
 
