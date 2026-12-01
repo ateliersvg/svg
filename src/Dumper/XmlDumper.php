@@ -6,10 +6,18 @@ namespace Atelier\Svg\Dumper;
 
 use Atelier\Svg\Document;
 use Atelier\Svg\Dumper\Formatter\XmlFormatterInterface;
+use Atelier\Svg\Element\ContainerElementInterface;
+use Atelier\Svg\Element\ElementInterface;
 use Atelier\Svg\Exception\RuntimeException;
 
 abstract class XmlDumper implements DumperInterface
 {
+    private const string SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+    private const string XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
+
+    private const string XMLNS_NAMESPACE = 'http://www.w3.org/2000/xmlns/';
+
     private ?XmlFormatterInterface $formatter = null;
 
     private bool $includeXmlDeclaration = true;
@@ -63,56 +71,67 @@ abstract class XmlDumper implements DumperInterface
             throw new RuntimeException('Document has no root element');
         }
 
-        return $this->buildElement($rootElement, $dom);
+        $root = $this->createDomElement($rootElement, $dom);
+        $this->populateElement($rootElement, $root, $root, $dom);
+
+        return $root;
     }
 
-    /**
-     * Recursively build a DOM element from an SVG element.
-     */
-    private function buildElement(\Atelier\Svg\Element\ElementInterface $element, \DOMDocument $dom): \DOMElement
+    private function createDomElement(ElementInterface $element, \DOMDocument $dom): \DOMElement
     {
         $tagName = $element->getTagName();
 
-        // Create the DOM element with proper namespace
         if ('svg' === $tagName) {
-            $domElement = $dom->createElementNS('http://www.w3.org/2000/svg', $tagName);
-        } else {
-            $domElement = $dom->createElement($tagName);
+            return $dom->createElementNS(self::SVG_NAMESPACE, $tagName);
         }
 
-        // Set all attributes
+        return $dom->createElement($tagName);
+    }
+
+    /**
+     * Writes the attributes, children and text of an SVG element onto its DOM element.
+     *
+     * Children are attached before their attributes are set, so an xlink:
+     * attribute finds the namespace declared once on the root instead of
+     * declaring it again on its own element.
+     */
+    private function populateElement(ElementInterface $element, \DOMElement $domElement, \DOMElement $root, \DOMDocument $dom): void
+    {
         $textContent = null;
         foreach ($element->getAttributes() as $name => $value) {
-            // Handle textContent specially - don't set as attribute, save for text node
+            // Character data is stored as a pseudo-attribute, written as a text node
             if ('textContent' === $name) {
                 $textContent = (string) $value;
                 continue;
             }
 
-            // Handle xlink:href specially
-            if ('href' === $name && str_starts_with((string) $value, '#')) {
-                // This might be an xlink:href, set both for compatibility
-                $domElement->setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', (string) $value);
+            // Declared on the root when an xlink: attribute needs it
+            if ('xmlns:xlink' === $name) {
+                continue;
+            }
+
+            if (str_starts_with($name, 'xlink:')) {
+                if (self::XLINK_NAMESPACE !== $root->lookupNamespaceURI('xlink')) {
+                    $root->setAttributeNS(self::XMLNS_NAMESPACE, 'xmlns:xlink', self::XLINK_NAMESPACE);
+                }
+                $domElement->setAttributeNS(self::XLINK_NAMESPACE, $name, (string) $value);
+                continue;
             }
 
             $domElement->setAttribute($name, (string) $value);
         }
 
-        // Recursively add children if this is a container element
-        if ($element instanceof \Atelier\Svg\Element\ContainerElementInterface) {
+        if ($element instanceof ContainerElementInterface) {
             foreach ($element->getChildren() as $child) {
-                $childDomElement = $this->buildElement($child, $dom);
+                $childDomElement = $this->createDomElement($child, $dom);
                 $domElement->appendChild($childDomElement);
+                $this->populateElement($child, $childDomElement, $root, $dom);
             }
         }
 
-        // Add text content as a text node if present
         if (null !== $textContent && '' !== $textContent) {
-            $textNode = $dom->createTextNode($textContent);
-            $domElement->appendChild($textNode);
+            $domElement->appendChild($dom->createTextNode($textContent));
         }
-
-        return $domElement;
     }
 
     private function stripXmlDeclaration(string $xml): string

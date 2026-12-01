@@ -29,6 +29,14 @@ final class TextPathElementTest extends TestCase
         $this->assertSame('#myPath', $textPath->getHref());
     }
 
+    public function testGetHrefFallsBackToXlinkHref(): void
+    {
+        $textPath = new TextPathElement();
+        $textPath->setAttribute('xlink:href', '#myPath');
+
+        $this->assertSame('#myPath', $textPath->getHref());
+    }
+
     public function testGetHrefReturnsNullWhenNotSet(): void
     {
         $textPath = new TextPathElement();

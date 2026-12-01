@@ -329,7 +329,9 @@ final class DomParserTest extends TestCase
         $use = $children[0];
 
         $this->assertInstanceOf(UseElement::class, $use);
-        $this->assertSame('#myCircle', $use->getAttribute('href'));
+        $this->assertSame('#myCircle', $use->getAttribute('xlink:href'));
+        $this->assertFalse($use->hasAttribute('href'));
+        $this->assertSame('#myCircle', $use->getHref());
     }
 
     public function testParseNestedGroups(): void

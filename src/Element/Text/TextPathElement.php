@@ -37,11 +37,11 @@ final class TextPathElement extends AbstractContainerElement
     /**
      * Gets the reference to the path element.
      *
-     * @return string|null The href value, or null if not set
+     * @return string|null The href value, checking both href and xlink:href
      */
     public function getHref(): ?string
     {
-        return $this->getAttribute('href');
+        return $this->getAttribute('href') ?? $this->getAttribute('xlink:href');
     }
 
     /**

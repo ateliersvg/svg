@@ -4,6 +4,11 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ## Unreleased
 
+### Changed
+
+- Loader keeps `xlink:href` as loaded on `<use>` and `<textPath>` instead of also copying it into `href`; read it with `getAttribute('xlink:href')` or `getHref()`
+- Dumpers write `href` and `xlink:href` under the name the document holds, each once, with a single `xmlns:xlink` on the root
+
 ### Fixed
 
 - Group collapse changing the painting order of siblings

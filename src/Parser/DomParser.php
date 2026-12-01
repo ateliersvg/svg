@@ -74,11 +74,6 @@ final class DomParser implements ParserInterface
     private const string SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
     /**
-     * XLink namespace constant.
-     */
-    private const string XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
-
-    /**
      * Maximum allowed input size in bytes (10 MB by default).
      * This helps prevent memory exhaustion attacks from extremely large SVG files.
      */
@@ -210,16 +205,6 @@ final class DomParser implements ParserInterface
         'metadata' => true,
         'text' => true,
         'tspan' => true,
-        'textpath' => true,
-    ];
-
-    /**
-     * Elements that need xlink:href handling.
-     *
-     * @var array<string, bool>
-     */
-    private const array XLINK_ELEMENTS = [
-        'use' => true,
         'textpath' => true,
     ];
 
@@ -429,17 +414,6 @@ final class DomParser implements ParserInterface
         // Parse children for container elements
         if (isset(self::CONTAINER_ELEMENTS[$tagName])) {
             $this->parseChildElements($domElement, $element);
-        }
-
-        // Handle xlink:href for specific elements
-        if (isset(self::XLINK_ELEMENTS[$tagName])) {
-            if ($domElement->hasAttributeNS(self::XLINK_NAMESPACE, 'href')) {
-                $href = $domElement->getAttributeNS(self::XLINK_NAMESPACE, 'href');
-                // Only set non-empty href values
-                if ('' !== $href) {
-                    $element->setAttribute('href', $href);
-                }
-            }
         }
 
         // Extract text content for text-bearing elements
