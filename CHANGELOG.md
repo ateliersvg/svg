@@ -4,10 +4,15 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- `Optimizer` option `keepInputWhenLarger`, which keeps the input content when the passes leave the document larger
+
 ### Changed
 
 - Loader keeps `xlink:href` as loaded on `<use>` and `<textPath>` instead of also copying it into `href`; read it with `getAttribute('xlink:href')` or `getHref()`
 - Dumpers write `href` and `xlink:href` under the name the document holds, each once, with a single `xmlns:xlink` on the root
+- Preset optimization (`Svg::optimize*()`, `Document::optimize()`, `Optimizer::forDocument()`) keeps the input when the result is larger
 
 ### Fixed
 
@@ -19,6 +24,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Circles and ellipses converted to paths drawn counterclockwise, reversing their dash pattern
 - Empty `<defs/>` left in optimized output once its definitions or its unused id were removed
 - `RemoveEmptyGroupsPass` unwrapping a group whose attributes take more bytes once copied onto every child
+- `clone()` and `cloneDeep()` adding constructor defaults the original no longer carried: `version` and `xmlns` on `<svg>`, `type` on `<style>` and `<script>`
 
 ## 1.1.0 - 2026-09-19
 
