@@ -244,7 +244,7 @@ final readonly class ConvertShapeToPathPass implements OptimizerPassInterface
         $x2 = $cx - $r;
 
         $pathData = sprintf(
-            'M%s %s A%s %s 0 1 0 %s %s A%s %s 0 1 0 %s %s Z',
+            'M%s %s A%s %s 0 1 1 %s %s A%s %s 0 1 1 %s %s Z',
             $this->formatNumber($x1),
             $this->formatNumber($cy),
             $this->formatNumber($r),
@@ -284,7 +284,7 @@ final readonly class ConvertShapeToPathPass implements OptimizerPassInterface
         $x2 = $cx - $rx;
 
         $pathData = sprintf(
-            'M%s %s A%s %s 0 1 0 %s %s A%s %s 0 1 0 %s %s Z',
+            'M%s %s A%s %s 0 1 1 %s %s A%s %s 0 1 1 %s %s Z',
             $this->formatNumber($x1),
             $this->formatNumber($cy),
             $this->formatNumber($rx),

@@ -99,7 +99,7 @@ After `ConvertShapeToPathPass`:
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <path d="M10 10 L90 10 L90 50 L10 50 Z" fill="#3b82f6"/>
-  <path d="M65 75 A15 15 0 1 0 35 75 A15 15 0 1 0 65 75 Z" fill="#ef4444"/>
+  <path d="M65 75 A15 15 0 1 1 35 75 A15 15 0 1 1 65 75 Z" fill="#ef4444"/>
 </svg>
 ```
 

@@ -11,6 +11,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - Attribute hoisting moving per-element opacity onto a group and changing overlapping transparency
 - Transform conversion losing stroke scaling; retain transforms when rendering context cannot be preserved by coordinate changes alone
 - `ConvertColorsPass` ignoring `convertRgb: false` and converting `rgb()` and `rgba()` colors anyway
+- Circles and ellipses converted to paths drawn counterclockwise, reversing their dash pattern
 
 ## 1.1.0 - 2026-09-19
 
