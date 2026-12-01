@@ -36,6 +36,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `PathAnalyzer` reading relative commands as absolute ones: `M0 0 l10 0 l0 10` measured 24.14 instead of 20, and every measurement of a path written with lowercase commands was off
 - `PathAnalyzer` ignoring `Z`: the closing segment was not measured, the pen stayed on the last point, and `containsPoint()` joined every subpath into one contour, so a donut held no point
 - `Path::getArea()` applying the shoelace formula to the sampled vertices of every subpath joined into one polygon: a donut measured 5625 instead of 7500, and curves and arcs lost the area outside their sampled points
+- `Path::reverse()` keeping only moveto and lineto points: curves and arcs came back as straight lines, `H`, `V` and relative commands were dropped, and several subpaths were joined into one
 
 ## 1.1.0 - 2026-09-19
 
