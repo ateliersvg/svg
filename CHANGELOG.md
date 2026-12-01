@@ -33,6 +33,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `PathAnalyzer` measuring an elliptical arc as the straight line between its endpoints: `getLength()`, `getPointAtLength()`, `getBoundingBox()`, `getVertices()` and `containsPoint()` now follow the ellipse, so a circle of radius 60 drawn with four arcs measures 376.99 instead of 339.41
 - `PathAnalyzer` ignoring the reflected control point of `S` and `T`: an `S` took the current point as its first control point and a `T` was measured as a straight line, so both measured shorter than the `C` or `Q` they stand for
 - `PathAnalyzer` reading relative commands as absolute ones: `M0 0 l10 0 l0 10` measured 24.14 instead of 20, and every measurement of a path written with lowercase commands was off
+- `PathAnalyzer` ignoring `Z`: the closing segment was not measured, the pen stayed on the last point, and `containsPoint()` joined every subpath into one contour, so a donut held no point
 
 ## 1.1.0 - 2026-09-19
 

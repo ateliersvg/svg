@@ -23,6 +23,8 @@ $analyzer = new PathAnalyzer($data);
 
 Calculates the total path length. Curves are measured by subdivision. An elliptical arc is converted to its center form (SVG 1.1 appendix F.6.5, with the radius correction of F.6.6) and measured along the ellipse one degree of sweep at a time, so a circle drawn with arcs measures its perimeter. The bounding box, the point at a length, the vertices and point containment read the same arc geometry.
 
+A `Z` counts the segment back to the start of its subpath and returns the pen there. Relative commands are resolved against the current point first, so `l10 0` measures like the `L` it stands for.
+
 The smooth commands `S` and `T` reflect the previous control point, as SVG draws them: an `S` measures like the `C` it stands for, a `T` like its `Q`.
 
 ```php
@@ -49,7 +51,7 @@ $bbox = $analyzer->getBoundingBox();
 
 ### Point Containment
 
-Tests whether a point lies inside a closed path using the even-odd ray casting rule.
+Tests whether a point lies inside a closed path using the even-odd ray casting rule. Each subpath is its own contour, so a contour drawn inside another one carves a hole.
 
 ```php
 $inside = $analyzer->containsPoint(new Point(50, 50)); // bool

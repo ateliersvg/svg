@@ -45,11 +45,16 @@ final readonly class PathAnalyzer
     {
         $totalLength = 0;
         $currentPoint = new Point(0, 0);
+        $subpathStart = $currentPoint;
         $smoothControls = $this->getSmoothControlPoints();
 
         foreach ($this->pathData->getSegments() as $index => $segment) {
             if ($segment instanceof MoveTo) {
                 $currentPoint = $segment->getTargetPoint();
+                $subpathStart = $currentPoint;
+            } elseif ($segment instanceof ClosePath) {
+                $totalLength += $currentPoint->distanceTo($subpathStart);
+                $currentPoint = $subpathStart;
             } elseif ($segment instanceof LineTo) {
                 $point = $segment->getTargetPoint();
                 $dx = $point->x - $currentPoint->x;
@@ -117,13 +122,15 @@ final readonly class PathAnalyzer
     {
         $accumulatedLength = 0;
         $currentPoint = new Point(0, 0);
+        $subpathStart = $currentPoint;
         $smoothControls = $this->getSmoothControlPoints();
 
         foreach ($this->pathData->getSegments() as $index => $segment) {
             if ($segment instanceof MoveTo) {
                 $currentPoint = $segment->getTargetPoint();
-            } elseif ($segment instanceof LineTo) {
-                $point = $segment->getTargetPoint();
+                $subpathStart = $currentPoint;
+            } elseif ($segment instanceof LineTo || $segment instanceof ClosePath) {
+                $point = $segment instanceof ClosePath ? $subpathStart : $segment->getTargetPoint();
                 $dx = $point->x - $currentPoint->x;
                 $dy = $point->y - $currentPoint->y;
                 $segmentLength = sqrt($dx * $dx + $dy * $dy);
@@ -275,6 +282,7 @@ final readonly class PathAnalyzer
     {
         $points = [];
         $currentPoint = new Point(0, 0);
+        $subpathStart = $currentPoint;
         $smoothControls = $this->getSmoothControlPoints();
 
         foreach ($this->pathData->getSegments() as $index => $segment) {
@@ -282,6 +290,13 @@ final readonly class PathAnalyzer
                 $point = $segment->getTargetPoint();
                 $points[] = $point;
                 $currentPoint = $point;
+
+                if ($segment instanceof MoveTo) {
+                    $subpathStart = $point;
+                }
+            } elseif ($segment instanceof ClosePath) {
+                // The closing segment ends on a point already counted
+                $currentPoint = $subpathStart;
             } elseif ($segment instanceof CurveTo || $segment instanceof SmoothCurveTo) {
                 $controlPoint1 = $segment instanceof CurveTo ? $segment->getControlPoint1() : $smoothControls[$index];
 
@@ -351,24 +366,27 @@ final readonly class PathAnalyzer
     }
 
     /**
-     * Checks if a point is inside the path (using even-odd rule).
+     * Checks if a point is inside the path, using the even-odd rule.
      *
-     * This is a simplified implementation that works for simple polygons.
+     * Each subpath is a closed contour of its sampled vertices, so a contour drawn inside
+     * another one carves a hole.
      */
     public function containsPoint(Point $point): bool
     {
-        // Simple ray-casting algorithm
-        // Cast a ray from the point to infinity and count intersections
+        // Cast a ray from the point to infinity and count the edges it crosses
         $intersections = 0;
-        $vertices = $this->getVertices();
 
-        for ($i = 0, $j = count($vertices) - 1; $i < count($vertices); $j = $i++) {
-            $vi = $vertices[$i];
-            $vj = $vertices[$j];
+        foreach ($this->getSubpathVertices() as $vertices) {
+            $count = count($vertices);
 
-            if ((($vi->y > $point->y) !== ($vj->y > $point->y))
-                && ($point->x < ($vj->x - $vi->x) * ($point->y - $vi->y) / ($vj->y - $vi->y) + $vi->x)) {
-                ++$intersections;
+            for ($i = 0, $j = $count - 1; $i < $count; $j = $i++) {
+                $vi = $vertices[$i];
+                $vj = $vertices[$j];
+
+                if ((($vi->y > $point->y) !== ($vj->y > $point->y))
+                    && ($point->x < ($vj->x - $vi->x) * ($point->y - $vi->y) / ($vj->y - $vi->y) + $vi->x)) {
+                    ++$intersections;
+                }
             }
         }
 
@@ -384,12 +402,52 @@ final readonly class PathAnalyzer
      */
     public function getVertices(): array
     {
+        return array_merge(...$this->getSubpathVertices());
+    }
+
+    /**
+     * Gets the vertices of each subpath, a moveto or a closepath ending one.
+     *
+     * A drawing command after a closepath opens a subpath on the point the pen
+     * returned to, the start of the closed one.
+     *
+     * @return list<list<Point>>
+     */
+    private function getSubpathVertices(): array
+    {
+        $subpaths = [];
         $vertices = [];
         $currentPoint = new Point(0, 0);
+        $subpathStart = $currentPoint;
         $smoothControls = $this->getSmoothControlPoints();
 
         foreach ($this->pathData->getSegments() as $index => $segment) {
-            if ($segment instanceof MoveTo || $segment instanceof LineTo) {
+            if ($segment instanceof MoveTo) {
+                if ([] !== $vertices) {
+                    $subpaths[] = $vertices;
+                }
+                $vertices = [$segment->getTargetPoint()];
+                $currentPoint = $segment->getTargetPoint();
+                $subpathStart = $currentPoint;
+
+                continue;
+            }
+
+            if ($segment instanceof ClosePath) {
+                if ([] !== $vertices) {
+                    $subpaths[] = $vertices;
+                }
+                $vertices = [];
+                $currentPoint = $subpathStart;
+
+                continue;
+            }
+
+            if ([] === $vertices && [] !== $subpaths) {
+                $vertices[] = $currentPoint;
+            }
+
+            if ($segment instanceof LineTo) {
                 $vertices[] = $segment->getTargetPoint();
                 $currentPoint = $segment->getTargetPoint();
             } elseif ($segment instanceof CurveTo || $segment instanceof SmoothCurveTo) {
@@ -441,7 +499,11 @@ final readonly class PathAnalyzer
             }
         }
 
-        return $vertices;
+        if ([] !== $vertices) {
+            $subpaths[] = $vertices;
+        }
+
+        return $subpaths;
     }
 
     /**
