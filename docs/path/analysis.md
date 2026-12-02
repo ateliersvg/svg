@@ -73,6 +73,8 @@ $areas = $analyzer->getSubpathAreas(); // [10000.0, -2500.0] for a square with a
 Path::parse('M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z')->getArea(); // 7500.0
 ```
 
+`Path::isClockwise()` reads the sign of the same sum: a negative signed area is clockwise, a positive one counter-clockwise.
+
 ### Shortcuts from PathBuilder
 
 PathBuilder exposes analyzer shortcuts directly:

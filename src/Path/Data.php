@@ -4,7 +4,18 @@ declare(strict_types=1);
 
 namespace Atelier\Svg\Path;
 
+use Atelier\Svg\Geometry\Point;
+use Atelier\Svg\Path\Segment\ArcTo;
+use Atelier\Svg\Path\Segment\ClosePath;
+use Atelier\Svg\Path\Segment\CurveTo;
+use Atelier\Svg\Path\Segment\HorizontalLineTo;
+use Atelier\Svg\Path\Segment\LineTo;
+use Atelier\Svg\Path\Segment\MoveTo;
+use Atelier\Svg\Path\Segment\QuadraticCurveTo;
 use Atelier\Svg\Path\Segment\SegmentInterface;
+use Atelier\Svg\Path\Segment\SmoothCurveTo;
+use Atelier\Svg\Path\Segment\SmoothQuadraticCurveTo;
+use Atelier\Svg\Path\Segment\VerticalLineTo;
 
 final class Data implements \Stringable
 {
@@ -31,73 +42,149 @@ final class Data implements \Stringable
     /**
      * Reverses the path direction.
      *
-     * Note: This is a complex operation that involves:
-     * 1. Converting all segments to absolute coordinates
-     * 2. Reordering segments in reverse
-     * 3. Transforming segment types (e.g., LineTo target becomes previous segment's target)
-     * 4. Swapping control points for curves
+     * Each subpath is reversed in place and keeps its segments: a line stays a line, H and
+     * V keep their command, a curve swaps its control points, and an arc flips its sweep
+     * flag. A closed subpath still starts on its first point and stays closed. Smooth
+     * curves are written in explicit form, since the control point they reflect moves.
+     * The result uses absolute coordinates. A path that draws nothing comes back as it is.
      */
     public function reverse(): self
     {
-        if (empty($this->segments)) {
-            return new self([]);
-        }
+        $reversed = [];
 
-        // 1. Convert to absolute to simplify reversal
-        $absolutePath = PathUtils::toAbsolute($this);
-        $absSegments = $absolutePath->getSegments();
+        foreach ($this->getAbsoluteSubpaths() as [$start, $segments, $closed]) {
+            $end = [] === $segments ? $start : $segments[array_key_last($segments)]['to'];
 
-        // 2. Track points to know the "start" of each segment in the original path
-        $points = [new \Atelier\Svg\Geometry\Point(0, 0)];
-        foreach ($absSegments as $segment) {
-            $target = $segment->getTargetPoint();
-            if (null !== $target) {
-                $points[] = $target;
+            if ($closed) {
+                // Start where the subpath started: the closing line, run backwards, comes first
+                $reversed[] = new MoveTo('M', $start);
+                if (!$end->equals($start, 0.0)) {
+                    $reversed[] = new LineTo('L', $end);
+                }
             } else {
-                // For ClosePath, the target is the start of the current subpath
-                // For simplicity, we assume the first point for now
-                $points[] = $points[1] ?? $points[0];
+                $reversed[] = new MoveTo('M', $end);
+            }
+
+            $backwards = array_reverse($segments);
+
+            // A straight line back to the start is the closing segment Z already draws
+            $first = $segments[0]['segment'] ?? null;
+            if ($closed && ($first instanceof LineTo || $first instanceof HorizontalLineTo || $first instanceof VerticalLineTo)) {
+                array_pop($backwards);
+            }
+
+            foreach ($backwards as $segment) {
+                $reversed[] = $this->reverseSegment($segment['segment'], $segment['from']);
+            }
+
+            if ($closed) {
+                $reversed[] = new ClosePath('Z');
             }
         }
 
-        $reversedSegments = [];
-        $n = count($absSegments);
-
-        // The new path starts at the last point of the original path
-        $lastPoint = $points[count($points) - 1];
-        $reversedSegments[] = new Segment\MoveTo('M', $lastPoint);
-
-        for ($i = $n - 1; $i >= 1; --$i) {
-            $segment = $absSegments[$i];
-            $prevPoint = $points[$i]; // This was the start point for $segment
-
-            if ($segment instanceof Segment\LineTo || $segment instanceof Segment\MoveTo) {
-                $reversedSegments[] = new Segment\LineTo('L', $prevPoint);
-            } elseif ($segment instanceof Segment\CurveTo) {
-                // Reverse cubic bezier: swap control points
-                $reversedSegments[] = new Segment\CurveTo(
-                    'C',
-                    $segment->getControlPoint2(),
-                    $segment->getControlPoint1(),
-                    $prevPoint
-                );
-            } elseif ($segment instanceof Segment\QuadraticCurveTo) {
-                // Reverse quadratic bezier: control point remains same
-                $reversedSegments[] = new Segment\QuadraticCurveTo(
-                    'Q',
-                    $segment->getControlPoint(),
-                    $prevPoint
-                );
-            } elseif ($segment instanceof Segment\ClosePath) {
-                // ClosePath in reverse becomes a LineTo the subpath start
-                $reversedSegments[] = new Segment\LineTo('L', $prevPoint);
-            } else {
-                // Fallback for other types: convert to LineTo for now
-                $reversedSegments[] = new Segment\LineTo('L', $prevPoint);
-            }
+        // Nothing drawn, nothing to reverse
+        if ([] === $reversed) {
+            return new self($this->segments);
         }
 
-        return new self($reversedSegments);
+        return new self($reversed);
+    }
+
+    /**
+     * Splits the path into subpaths of absolute segments, with S and T written as C and Q.
+     *
+     * @return list<array{Point, list<array{segment: SegmentInterface, from: Point, to: Point}>, bool}>
+     */
+    private function getAbsoluteSubpaths(): array
+    {
+        $subpaths = [];
+        $start = null;
+        $segments = [];
+        $currentPoint = new Point(0, 0);
+        $previousCubic = null;
+        $previousQuadratic = null;
+
+        foreach (PathUtils::toAbsolute($this)->getSegments() as $segment) {
+            if ($segment instanceof MoveTo || $segment instanceof ClosePath) {
+                if (null !== $start) {
+                    $subpaths[] = [$start, $segments, $segment instanceof ClosePath];
+                }
+
+                $currentPoint = $segment instanceof MoveTo ? $segment->getTargetPoint() : ($start ?? $currentPoint);
+                $start = $segment instanceof MoveTo ? $currentPoint : null;
+                $segments = [];
+                $previousCubic = null;
+                $previousQuadratic = null;
+
+                continue;
+            }
+
+            // A drawing command after a closepath opens a subpath on the point the pen rests on
+            $start ??= $currentPoint;
+            $cubic = null;
+            $quadratic = null;
+
+            if ($segment instanceof SmoothCurveTo) {
+                $control = null === $previousCubic ? $currentPoint : $this->reflectPoint($previousCubic, $currentPoint);
+                $segment = new CurveTo('C', $control, $segment->getControlPoint2(), $segment->getTargetPoint());
+            } elseif ($segment instanceof SmoothQuadraticCurveTo) {
+                $control = null === $previousQuadratic ? $currentPoint : $this->reflectPoint($previousQuadratic, $currentPoint);
+                $segment = new QuadraticCurveTo('Q', $control, $segment->getTargetPoint());
+            }
+
+            if ($segment instanceof CurveTo) {
+                $cubic = $segment->getControlPoint2();
+            } elseif ($segment instanceof QuadraticCurveTo) {
+                $quadratic = $segment->getControlPoint();
+            }
+
+            if ($segment instanceof HorizontalLineTo) {
+                $to = new Point($segment->getX(), $currentPoint->y);
+            } elseif ($segment instanceof VerticalLineTo) {
+                $to = new Point($currentPoint->x, $segment->getY());
+            } else {
+                $to = $segment->getTargetPoint() ?? $currentPoint;
+            }
+
+            $segments[] = ['segment' => $segment, 'from' => $currentPoint, 'to' => $to];
+            $currentPoint = $to;
+            $previousCubic = $cubic;
+            $previousQuadratic = $quadratic;
+        }
+
+        if (null !== $start) {
+            $subpaths[] = [$start, $segments, false];
+        }
+
+        return $subpaths;
+    }
+
+    /**
+     * Rewrites an absolute segment so it runs from its end back to its start.
+     */
+    private function reverseSegment(SegmentInterface $segment, Point $from): SegmentInterface
+    {
+        return match (true) {
+            $segment instanceof HorizontalLineTo => new HorizontalLineTo('H', $from->x),
+            $segment instanceof VerticalLineTo => new VerticalLineTo('V', $from->y),
+            $segment instanceof CurveTo => new CurveTo('C', $segment->getControlPoint2(), $segment->getControlPoint1(), $from),
+            $segment instanceof QuadraticCurveTo => new QuadraticCurveTo('Q', $segment->getControlPoint(), $from),
+            $segment instanceof ArcTo => new ArcTo(
+                'A',
+                $segment->getRx(),
+                $segment->getRy(),
+                $segment->getXAxisRotation(),
+                $segment->getLargeArcFlag(),
+                !$segment->getSweepFlag(),
+                $from,
+            ),
+            default => new LineTo('L', $from),
+        };
+    }
+
+    private function reflectPoint(Point $point, Point $center): Point
+    {
+        return new Point(2 * $center->x - $point->x, 2 * $center->y - $point->y);
     }
 
     /**
