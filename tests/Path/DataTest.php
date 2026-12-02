@@ -102,12 +102,11 @@ final class DataTest extends TestCase
         $this->assertSame(3, $reversed->count());
 
         $reversedSegments = $reversed->getSegments();
-        // Correct reversal:
         // Original: (0,0) --L--> (10,20) --Z--> (0,0)
-        // Reversed: (0,0) --L--> (10,20) --L--> (0,0)
+        // Reversed: (0,0) --L--> (10,20) --Z--> (0,0), the closing line run the other way
         $this->assertInstanceOf(MoveTo::class, $reversedSegments[0]);
         $this->assertInstanceOf(LineTo::class, $reversedSegments[1]);
-        $this->assertInstanceOf(LineTo::class, $reversedSegments[2]);
+        $this->assertInstanceOf(ClosePath::class, $reversedSegments[2]);
     }
 
     public function testReverseDoesNotMutateOriginal(): void
@@ -254,7 +253,7 @@ final class DataTest extends TestCase
         $this->assertEqualsWithDelta(0, $quadSeg->getTargetPoint()->y, 0.001);
     }
 
-    public function testReverseWithArcToFallback(): void
+    public function testReverseKeepsArcs(): void
     {
         $data = new Data([
             new MoveTo('M', new Point(0, 0)),
@@ -274,8 +273,9 @@ final class DataTest extends TestCase
 
         $this->assertCount(2, $segments);
         $this->assertInstanceOf(MoveTo::class, $segments[0]);
-        // ArcTo falls back to LineTo in reverse
-        $this->assertInstanceOf(LineTo::class, $segments[1]);
+        // The arc runs back to its start with the sweep flag flipped
+        $this->assertInstanceOf(\Atelier\Svg\Path\Segment\ArcTo::class, $segments[1]);
+        $this->assertFalse($segments[1]->getSweepFlag());
         $this->assertEqualsWithDelta(0, $segments[1]->getTargetPoint()->x, 0.001);
         $this->assertEqualsWithDelta(0, $segments[1]->getTargetPoint()->y, 0.001);
     }
