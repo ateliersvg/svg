@@ -127,4 +127,17 @@ final class ShapeFactoryTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         ShapeFactory::polygonFromPoints([[0, 0], [100, 0]]);
     }
+
+    public function testPolylineReadsPointsInTheOrderGiven(): void
+    {
+        $points = array_filter([[5, 5], [0, 0], [10, 0], [10, 10]], static fn (array $point): bool => [5, 5] !== $point);
+
+        $this->assertSame('M0,0L10,0L10,10', ShapeFactory::polyline($points)->toData()->toString());
+        $this->assertSame('M0,0L10,0L10,10Z', ShapeFactory::polygonFromPoints($points)->toData()->toString());
+    }
+
+    public function testPolylineIgnoresKeysThatAreOutOfOrder(): void
+    {
+        $this->assertSame('M10,10L0,0L10,0', ShapeFactory::polyline([2 => [10, 10], 0 => [0, 0], 1 => [10, 0]])->toData()->toString());
+    }
 }

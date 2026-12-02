@@ -7,6 +7,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 ### Added
 
 - `Optimizer` option `keepInputWhenLarger`, which keeps the input content when the passes leave the document larger
+- `PathAnalyzer::getSubpathAreas()`, the signed area of each subpath
 
 ### Changed
 
@@ -34,6 +35,9 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `PathAnalyzer` ignoring the reflected control point of `S` and `T`: an `S` took the current point as its first control point and a `T` was measured as a straight line, so both measured shorter than the `C` or `Q` they stand for
 - `PathAnalyzer` reading relative commands as absolute ones: `M0 0 l10 0 l0 10` measured 24.14 instead of 20, and every measurement of a path written with lowercase commands was off
 - `PathAnalyzer` ignoring `Z`: the closing segment was not measured, the pen stayed on the last point, and `containsPoint()` joined every subpath into one contour, so a donut held no point
+- `Path::getArea()` applying the shoelace formula to the sampled vertices of every subpath joined into one polygon: a donut measured 5625 instead of 7500, and curves and arcs lost the area outside their sampled points
+- `Path::reverse()` keeping only moveto and lineto points: curves and arcs came back as straight lines, `H`, `V` and relative commands were dropped, and several subpaths were joined into one
+- `ShapeFactory::polyline()` and `polygonFromPoints()` reading the array keys instead of the order of the points: an array whose first key is not 0, such as the result of `array_filter()`, threw a `LogicException`
 
 ## 1.1.0 - 2026-09-19
 

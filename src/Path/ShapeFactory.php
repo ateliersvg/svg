@@ -191,6 +191,8 @@ final class ShapeFactory
     /**
      * Creates a polyline path (multiple connected line segments).
      *
+     * The points are joined in the order of the array, whatever its keys.
+     *
      * @param array<array{0: float, 1: float}> $points Array of [x, y] coordinate pairs
      */
     public static function polyline(array $points): PathBuilder
@@ -201,7 +203,8 @@ final class ShapeFactory
 
         $builder = PathBuilder::new();
 
-        foreach ($points as $i => $point) {
+        // Points are read in the order given, whatever their keys
+        foreach (array_values($points) as $i => $point) {
             [$x, $y] = $point;
 
             if (0 === $i) {
