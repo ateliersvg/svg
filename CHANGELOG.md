@@ -39,6 +39,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 - `Path::reverse()` keeping only moveto and lineto points: curves and arcs came back as straight lines, `H`, `V` and relative commands were dropped, and several subpaths were joined into one
 - `ShapeFactory::polyline()` and `polygonFromPoints()` reading the array keys instead of the order of the points: an array whose first key is not 0, such as the result of `array_filter()`, threw a `LogicException`
 - `Data::reverse()` turning arcs, `H`, `V` and `T` into straight lines, joining subpaths into one, and replacing `Z` with a line, so a closed path came back open
+- `Path::isClockwise()` reading the shoelace sum of every subpath joined into one polygon, so two contours drawn the same way could read as the opposite winding
 
 ## 1.1.0 - 2026-09-19
 

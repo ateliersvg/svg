@@ -357,26 +357,15 @@ final class Path implements \Stringable
     /**
      * Check if the path is drawn in clockwise direction.
      *
-     * Uses the signed area calculation. A negative area indicates
-     * clockwise winding, while positive indicates counter-clockwise.
+     * Uses the signed area calculation: the sum of the signed area of each subpath, as
+     * PathAnalyzer::getSubpathAreas() measures it. A negative area indicates clockwise
+     * winding, while positive indicates counter-clockwise.
      */
     public function isClockwise(): bool
     {
-        $vertices = $this->getVertices();
-        $n = count($vertices);
+        $analyzer = new PathAnalyzer($this->data);
 
-        if ($n < 3) {
-            return false;
-        }
-
-        $signedArea = 0.0;
-        for ($i = 0; $i < $n; ++$i) {
-            $j = ($i + 1) % $n;
-            $signedArea += $vertices[$i]->x * $vertices[$j]->y;
-            $signedArea -= $vertices[$j]->x * $vertices[$i]->y;
-        }
-
-        return $signedArea < 0;
+        return array_sum($analyzer->getSubpathAreas()) < 0;
     }
 
     // =========================================================================
