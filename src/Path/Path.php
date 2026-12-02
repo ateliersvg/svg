@@ -360,6 +360,10 @@ final class Path implements \Stringable
      * Uses the signed area calculation: the sum of the signed area of each subpath, as
      * PathAnalyzer::getSubpathAreas() measures it. A negative area indicates clockwise
      * winding, while positive indicates counter-clockwise.
+     *
+     * Clockwise is read with the y axis pointing up. SVG draws with the y axis pointing
+     * down, so a path this method reports as clockwise turns counter-clockwise on screen:
+     * "M0 0 H10 V10 Z" turns clockwise on screen and returns false.
      */
     public function isClockwise(): bool
     {
