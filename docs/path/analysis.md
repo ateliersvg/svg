@@ -75,6 +75,12 @@ Path::parse('M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z')->getArea(); // 7500.0
 
 `Path::isClockwise()` reads the sign of the same sum: a negative signed area is clockwise, a positive one counter-clockwise.
 
+Clockwise is read with the y axis pointing up. SVG draws with the y axis pointing down, so the screen shows the opposite direction:
+
+```php
+Path::parse('M0 0 H10 V10 Z')->isClockwise(); // false, though it turns clockwise on screen
+```
+
 ### Shortcuts from PathBuilder
 
 PathBuilder exposes analyzer shortcuts directly:
