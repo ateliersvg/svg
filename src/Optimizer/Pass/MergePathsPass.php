@@ -7,6 +7,8 @@ namespace Atelier\Svg\Optimizer\Pass;
 use Atelier\Svg\Document;
 use Atelier\Svg\Element\ContainerElementInterface;
 use Atelier\Svg\Element\PathElement;
+use Atelier\Svg\Path\PathParser;
+use Atelier\Svg\Path\PathUtils;
 
 /**
  * Optimization pass that merges consecutive path elements with identical styling.
@@ -218,10 +220,10 @@ final readonly class MergePathsPass implements OptimizerPassInterface
         $firstPath = $paths[0];
         $mergedPathData = [];
 
-        foreach ($paths as $path) {
+        foreach ($paths as $index => $path) {
             $pathData = $path->getPathData();
             if (null !== $pathData && '' !== $pathData) {
-                $mergedPathData[] = trim($pathData);
+                $mergedPathData[] = 0 === $index ? trim($pathData) : $this->standalone(trim($pathData));
             }
         }
 
@@ -232,5 +234,22 @@ final readonly class MergePathsPass implements OptimizerPassInterface
         for ($i = 1; $i < count($paths); ++$i) {
             $container->removeChild($paths[$i]);
         }
+    }
+
+    /**
+     * Makes path data safe to follow another subpath.
+     *
+     * A path that starts with a relative `m` measures from the origin, because nothing came
+     * before it. Appended to another path, the same `m` would measure from wherever that path
+     * stopped and the shape would land somewhere else, so it is rewritten in absolute
+     * coordinates. Data that already starts absolute is left as written.
+     */
+    private function standalone(string $pathData): string
+    {
+        if (!str_starts_with($pathData, 'm')) {
+            return $pathData;
+        }
+
+        return PathUtils::toAbsolute((new PathParser())->parse($pathData))->toString();
     }
 }

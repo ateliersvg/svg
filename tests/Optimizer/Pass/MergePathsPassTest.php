@@ -739,4 +739,66 @@ final class MergePathsPassTest extends TestCase
         $this->assertCount(1, $group->getChildren());
         $this->assertSame('M10 10 L20 20', $group->getChildren()[0]->getPathData());
     }
+
+    public function testRelativeMoveToOfAMergedPathKeepsItsPosition(): void
+    {
+        $pass = new MergePathsPass();
+        $svg = new SvgElement();
+
+        $first = new PathElement();
+        $first->setPathData('M21 44h5V60H21Z');
+        $first->setAttribute('fill', 'red');
+
+        // Relative on its own, since nothing precedes it: it starts at 34 26.
+        $second = new PathElement();
+        $second->setPathData('m34 26h32l8 8z');
+        $second->setAttribute('fill', 'red');
+
+        $svg->appendChild($first);
+        $svg->appendChild($second);
+
+        $pass->optimize(new Document($svg));
+
+        $this->assertCount(1, $svg->getChildren());
+        $merged = $svg->getChildren()[0];
+        $this->assertInstanceOf(PathElement::class, $merged);
+        $this->assertMatchesRegularExpression('/M34[ ,]26/', (string) $merged->getPathData());
+        $this->assertStringNotContainsString('m34', (string) $merged->getPathData());
+    }
+
+    public function testImplicitLinesAfterARelativeMoveStayRelativeToTheNewOrigin(): void
+    {
+        $svg = new SvgElement();
+        $first = new PathElement();
+        $first->setPathData('M5 8h20');
+        $second = new PathElement();
+        $second->setPathData('m10 15 3 4 -1 2z');
+        $svg->appendChild($first);
+        $svg->appendChild($second);
+
+        (new MergePathsPass())->optimize(new Document($svg));
+
+        $this->assertCount(1, $svg->getChildren());
+        $this->assertMatchesRegularExpression('/M10[ ,]15L13[ ,]19L12[ ,]21[zZ]/', (string) $first->getPathData());
+    }
+
+    public function testAbsoluteMoveToOfAMergedPathIsLeftAsWritten(): void
+    {
+        $pass = new MergePathsPass();
+        $svg = new SvgElement();
+
+        $first = new PathElement();
+        $first->setPathData('M0 0h5');
+        $second = new PathElement();
+        $second->setPathData('M30 30 L40 40');
+
+        $svg->appendChild($first);
+        $svg->appendChild($second);
+
+        $pass->optimize(new Document($svg));
+
+        $merged = $svg->getChildren()[0];
+        $this->assertInstanceOf(PathElement::class, $merged);
+        $this->assertSame('M0 0h5 M30 30 L40 40', $merged->getPathData());
+    }
 }
