@@ -1,5 +1,6 @@
 ---
 order: 50
+metaTitle: Export SVG Document
 ---
 # Exporting
 
