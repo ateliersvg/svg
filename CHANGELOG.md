@@ -19,6 +19,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Fixed
 
+- Keep paths starting with a relative move (`m`) in place when `MergePathsPass` appends them to another path.
 - Group collapse changing the painting order of siblings
 - Default-attribute cleanup removing significant integer zeroes, including treating `stroke-width="10"` as the default width of `1`
 - Attribute hoisting moving per-element opacity onto a group and changing overlapping transparency
