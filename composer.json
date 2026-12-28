@@ -39,8 +39,8 @@
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.94",
-        "phpstan/phpstan": "^2.1",
-        "phpunit/phpunit": "^12.5",
+        "phpstan/phpstan": "^2.4.1",
+        "phpunit/phpunit": "^12.5.51 || ^13.5.6",
         "rector/rector": "^2.3"
     },
     "autoload": {
