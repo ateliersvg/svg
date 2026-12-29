@@ -2,45 +2,39 @@
 
 Public API and behaviour changes only. Versions follow Semantic Versioning.
 
-## Unreleased
+## 1.2.0 - 2026-12-29
 
 ### Added
 
-- `Optimizer` option `keepInputWhenLarger`, which keeps the input content when the passes leave the document larger
-- `PathAnalyzer::getSubpathAreas()`, the signed area of each subpath
+- `PathAnalyzer::getSubpathAreas()`, the signed area of each contour in drawing order
+- `Optimizer` option `keepInputWhenLarger` to retain the smaller input
 
 ### Changed
 
-- Loader keeps `xlink:href` as loaded on `<use>` and `<textPath>` instead of also copying it into `href`; read it with `getAttribute('xlink:href')` or `getHref()`
-- Dumpers write `href` and `xlink:href` under the name the document holds, each once, with a single `xmlns:xlink` on the root
-- Preset optimization (`Svg::optimize*()`, `Document::optimize()`, `Optimizer::forDocument()`) keeps the input when the result is larger
-- `web` and `aggressive` presets run `ConvertShapeToPathPass` with `allowExpansion: false`, leaving a shape alone when its path would be longer
-- `ConvertShapeToPathPass` with `allowExpansion: false` measures the path data as `ConvertPathDataPass` writes it, not in its long form
+- Optimizer presets keep the input when optimization increases the document size
+- Web and aggressive presets skip shape conversions that increase file size
+- The SVG loader preserves `xlink:href` on `<use>` and `<textPath>`
+- Both dumpers write each link attribute once and declare `xmlns:xlink` on the root
 
 ### Fixed
 
-- Keep paths starting with a relative move (`m`) in place when `MergePathsPass` appends them to another path.
-- Group collapse changing the painting order of siblings
-- Default-attribute cleanup removing significant integer zeroes, including treating `stroke-width="10"` as the default width of `1`
-- Attribute hoisting moving per-element opacity onto a group and changing overlapping transparency
-- Transform conversion losing stroke scaling; retain transforms when rendering context cannot be preserved by coordinate changes alone
-- `ConvertColorsPass` ignoring `convertRgb: false` and converting `rgb()` and `rgba()` colors anyway
-- Circles and ellipses converted to paths drawn counterclockwise, reversing their dash pattern
-- Empty `<defs/>` left in optimized output once its definitions or its unused id were removed
-- `RemoveEmptyGroupsPass` unwrapping a group whose attributes take more bytes once copied onto every child
-- `clone()` and `cloneDeep()` adding constructor defaults the original no longer carried: `version` and `xmlns` on `<svg>`, `type` on `<style>` and `<script>`
-- `CollapseGroupsPass` dropping group attributes the child also carries, such as a `style` holding `display:none`, a non-inherited `opacity` or a referenced `id`
-- `RemoveEmptyGroupsPass` unwrapping a group with `opacity` or `vector-effect`, losing the group opacity over children with their own and applying `vector-effect` to children
-- Prefixed attributes such as `inkscape:label` or `foo:bar` written without their `xmlns:` declaration; the loader now keeps the declaration of each prefix an attribute uses on the root element
-- `PathAnalyzer` measuring an elliptical arc as the straight line between its endpoints: `getLength()`, `getPointAtLength()`, `getBoundingBox()`, `getVertices()` and `containsPoint()` now follow the ellipse, so a circle of radius 60 drawn with four arcs measures 376.99 instead of 339.41
-- `PathAnalyzer` ignoring the reflected control point of `S` and `T`: an `S` took the current point as its first control point and a `T` was measured as a straight line, so both measured shorter than the `C` or `Q` they stand for
-- `PathAnalyzer` reading relative commands as absolute ones: `M0 0 l10 0 l0 10` measured 24.14 instead of 20, and every measurement of a path written with lowercase commands was off
-- `PathAnalyzer` ignoring `Z`: the closing segment was not measured, the pen stayed on the last point, and `containsPoint()` joined every subpath into one contour, so a donut held no point
-- `Path::getArea()` applying the shoelace formula to the sampled vertices of every subpath joined into one polygon: a donut measured 5625 instead of 7500, and curves and arcs lost the area outside their sampled points
-- `Path::reverse()` keeping only moveto and lineto points: curves and arcs came back as straight lines, `H`, `V` and relative commands were dropped, and several subpaths were joined into one
-- `ShapeFactory::polyline()` and `polygonFromPoints()` reading the array keys instead of the order of the points: an array whose first key is not 0, such as the result of `array_filter()`, threw a `LogicException`
-- `Data::reverse()` turning arcs, `H`, `V` and `T` into straight lines, joining subpaths into one, and replacing `Z` with a line, so a closed path came back open
-- `Path::isClockwise()` reading the shoelace sum of every subpath joined into one polygon, so two contours drawn the same way could read as the opposite winding
+- `PathAnalyzer` measuring elliptical arcs as straight lines
+- Length and bounds of smooth curves and relative paths
+- Closing segments omitted from length and containment calculations
+- Area and winding of paths with holes or multiple contours
+- `Path::reverse()` and `Data::reverse()` flattening curves and joining contours
+- `MergePathsPass` shifting paths that start with a relative `m`
+- `ShapeFactory::polyline()` and `polygonFromPoints()` with sparse array keys
+- Group collapse changing paint order or dropping inherited attributes
+- Opacity and `vector-effect` applied to the wrong elements after group optimization
+- Stroke scaling after transform conversion
+- Reversed dash patterns on circles and ellipses converted to paths
+- Default attribute cleanup treating `stroke-width="10"` as `1`
+- `ConvertColorsPass` rewriting RGB colors with `convertRgb: false`
+- Empty `<defs>` left behind after optimization
+- Group removal increasing file size by duplicating attributes on children
+- `clone()` and `cloneDeep()` restoring attributes removed from the original element
+- Namespace declarations lost on attributes such as `inkscape:label`
 
 ## 1.1.0 - 2026-09-19
 

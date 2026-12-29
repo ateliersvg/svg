@@ -2,7 +2,7 @@
   <img src=".github/atelier-svg.svg" alt="Atelier SVG">
 </h1>
 
-<p align="center">Create, edit and optimize SVG files in PHP.</p>
+<p align="center">A complete SVG toolkit for PHP.</p>
 
 <p align="center">
   <img alt="PHP Version" src="https://img.shields.io/badge/PHP-8.3%2B-5a8dee?labelColor=14141c">
@@ -12,6 +12,9 @@
   <img alt="PHPStan" src="https://img.shields.io/badge/PHPStan-max-5a8dee?labelColor=14141c">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-5a8dee?labelColor=14141c">
 </p>
+
+Build an SVG from scratch or load an existing file into a tree of typed PHP objects.<br>
+Compose drawings, measure Bézier curves, morph shapes and optimize SVG for the web.
 
 ```php
 use Atelier\Svg\Svg;
@@ -96,6 +99,17 @@ $midpoint = $path->getPointAtLength($length / 2);
 ```
 
 The midpoint is `(90, 60)`. Use `reverse()` to follow the route in the opposite direction.
+
+For a frame with oppositely wound contours, `getArea()` subtracts the hole.
+Use `getSubpathAreas()` to inspect each contour separately.
+
+```php
+use Atelier\Svg\Path\PathAnalyzer;
+
+$frame = Path::parse('M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z');
+$areas = (new PathAnalyzer($frame->getData()))
+    ->getSubpathAreas(); // [10000, -2500]
+```
 
 - [Simplify](docs/path/simplification.md) with Ramer-Douglas-Peucker, Visvalingam-Whyatt or collinear point removal.
 - [Measure](docs/path/analysis.md) length, area and bounding boxes, or test whether a point lies inside a path.
@@ -243,7 +257,9 @@ in strict mode. See [Sanitization](docs/document/sanitization.md) for profile de
 
 ## Optimization
 
-Choose from four presets. `optimize()` balances size and detail, `optimizeWeb()`
+All four presets keep the original document if optimization would make it larger.
+
+`optimize()` balances size and detail, `optimizeWeb()`
 prepares web assets, and `optimizeAggressive()` favors smaller files.
 `optimizeSafe()` applies conservative changes but can still remove unused definitions.
 
